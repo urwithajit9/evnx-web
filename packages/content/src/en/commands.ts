@@ -3,10 +3,9 @@
 // 👉 Add, remove or reorder the cards by editing `featured`. The grid renders
 //    whatever it is given.
 //
-// ⚠️ Every `id` here must be a real top-level command. Verified against
-//    `src/cli.rs` on 2026-10-02: init, add, validate, scan, diff, convert,
-//    migrate, sync, template, backup, restore, auth, vault, cloud, doctor,
-//    spec, completions, update.
+// ⚠️ Every `id` here must be a real top-level command. The full list is
+//    `packages/docs-content/src/command-index.json` (generated from the
+//    binary); `scripts/check-road-commands.mjs` checks the road against it.
 //
 //    A card for a command that does not exist is the fastest way to lose a
 //    reader who tries it.

@@ -15,6 +15,7 @@
     "changelog:sync": "node scripts/sync-changelog.mjs",
     "changelog:check": "node scripts/sync-changelog.mjs --check",
     "check:guide-h1": "node scripts/check-guide-h1.mjs",
+    "check:road": "node scripts/check-road-commands.mjs",
     "release:post": "node scripts/post-release.mjs",
     "check:links": "node scripts/check-content-links.mjs",
     "check:links:built": "node scripts/check-content-links.mjs --built apps/docs",

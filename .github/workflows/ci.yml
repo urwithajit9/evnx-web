@@ -87,6 +87,12 @@ jobs:
       - name: No guide starts with an in-content `# Title`
         run: node scripts/check-guide-h1.mjs
 
+      # The landing road says "every command". It listed 19 of 27 for four
+      # releases (written for 0.12.0; found 2026-11-30). Reads the committed
+      # command-index.json, which the step above keeps in step with the binary.
+      - name: The landing road lists every command
+        run: node scripts/check-road-commands.mjs
+
       # RM-W3(c). Needs EVNX_BIN, set above; the script refuses to run without.
       - name: Guide invocations match the binary's command tree
         run: node scripts/check-cli-invocations.mjs
