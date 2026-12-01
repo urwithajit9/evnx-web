@@ -1,0 +1,435 @@
+---
+title: "evnx and other env tools: direnv, dotenvx, Doppler, Infisical, 1Password CLI"
+section: reference
+order: 21
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "What direnv, dotenvx, Doppler, Infisical and the 1Password CLI each do, how they load and store values, where they overlap with evnx and where they do not, and how to use them together. Facts about other tools come from their official docs."
+difficulty: beginner
+timeToComplete: "15 minutes"
+tags: ["direnv", "dotenvx", "doppler", "infisical", "1password", "comparison", "migrate", "run"]
+commands: ["backup", "cloud", "convert", "migrate", "run", "scan", "spec", "spec init", "validate", "vault"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+You probably have one of these tools already, or a teammate does. This page says what
+each one is for, how it gets values into a process, and what changes if you add evnx
+next to it. It is not a ranking. Most of these tools do a different job from evnx, and
+several work well with it.
+
+Every evnx output below is from a real run of evnx 0.16.0 on Linux; values are fake.
+Facts about the other tools come from their official documentation, linked under
+[Sources](#sources). Their products change, so check the linked page before you rely on
+a detail. For the wider map of loaders, validators and secret managers, see the blog post
+[The complete landscape of .env management](https://www.evnx.dev/blog/env-management-landscape-every-tool).
+
+---
+
+## 1 · One line each
+
+| Tool | What it is for | Where the values live |
+|---|---|---|
+| direnv | Loads and unloads variables in your shell as you move between directories | In `.envrc` (and optionally `.env`) in the project folder |
+| dotenvx | Runs a command with `.env` values, and can encrypt the values so the file can be committed | In the `.env` file itself, as ciphertext; the private key is in a separate `.env.keys` file |
+| dotenv-vault | A paid cloud service that synced `.env` files | In the vendor's cloud |
+| Doppler | A hosted secrets manager with a CLI that injects secrets into a command | In Doppler, by project and config |
+| Infisical | An open source secrets platform with a CLI that injects secrets into a command; can be self-hosted | In Infisical, by project and environment |
+| 1Password CLI | Runs a command with secrets read from 1Password | In 1Password; your files hold only references |
+| evnx | Checks, scans, compares, converts and moves `.env` files, and runs a command with one | In your local `.env` files; optionally encrypted cloud sync |
+
+The split to keep in mind: **direnv and dotenvx load values**, **Doppler, Infisical and
+1Password store values**, and **evnx checks and moves the files** that the others read or
+write. evnx also has its own `run` and `cloud` commands, so there is some overlap.
+
+---
+
+## 2 · direnv
+
+**What it is.** [direnv](https://direnv.net/) is a shell extension that can "load and
+unload environment variables depending on the current directory". Before each prompt it
+looks for a `.envrc` file, and optionally a `.env` file, in the current and parent
+directories.
+
+**How it loads.** A new `.envrc` is refused until you approve it with `direnv allow .`.
+Once allowed, the file is loaded into a bash sub-shell, and the exported variables are
+captured and applied to your shell. You must hook direnv into your shell first. The
+supported shells include bash, zsh, fish and PowerShell. Inside `.envrc`, the `dotenv`
+function loads a `.env` file into the environment, and `dotenv_if_exists` does the same
+only when the file exists.
+
+**What it does not do.** direnv does not store secrets anywhere but the files in your
+folder. It does not check that a value is present or well-formed. It does not scan.
+
+**Platform note.** direnv's site lists a Unix-like operating system (macOS, Linux and
+similar) as its prerequisite. On Windows, check direnv's own page before you rely on it.
+
+| | direnv | evnx |
+|---|---|---|
+| Puts values in your shell when you `cd` | Yes | No. `evnx run` gives values to one command |
+| Checks `.env` against `.env.example` | No | `evnx validate` |
+| Scans for secrets | No | `evnx scan` |
+| Variables stay in your shell after the command | Yes, until you leave the folder | No. The child process gets them; your shell does not |
+
+### Use them together
+
+Keep direnv for loading, and let evnx check the file each time the directory loads.
+direnv's own page does not say how it treats a non-zero exit inside `.envrc`, so this
+version prints a warning instead of failing:
+
+```bash
+# .envrc
+dotenv_if_exists
+evnx validate --quiet || echo "evnx: .env does not match .env.example, run: evnx validate" >&2
+```
+
+I could not run direnv here, so the `.envrc` is untested as a whole. The evnx half is
+real. With a complete `.env`, `evnx validate --quiet` prints nothing and exits 0. With
+`PORT` removed from `.env`:
+
+```bash
+evnx validate --quiet
+```
+
+```text
+  ✗  Missing required variable: PORT
+     ./.env
+     →  Add PORT=<value> to ./.env. If it is optional: run `evnx spec init`, then set `required = false` under [vars.PORT] in .evnx.toml
+     ·  fixable with --fix
+
+  1 error
+Validation failed: 1 error
+```
+
+It exits 1, so the `||` branch prints your warning.
+
+<Callout type="info" title="direnv holds values in your whole shell">
+With direnv, every command you type in that folder sees the variables. With
+`evnx run -- cmd`, only `cmd` does. Neither is wrong. The second is narrower, which
+matters when you run other people's scripts or an AI agent from the same terminal.
+</Callout>
+
+---
+
+## 3 · dotenvx
+
+**What it is.** [dotenvx](https://github.com/dotenvx/dotenvx) describes itself as "a
+secure dotenv" from the creator of `dotenv`. It is open source (BSD-3-Clause). Its docs
+list the commands `run`, `get`, `set`, `del`, `encrypt`, `decrypt`, `keypair` and
+`install`.
+
+**How it loads.** `dotenvx run -- node index.js` reads the `.env` file and starts your
+app with the values in its environment. For an encrypted file it decrypts at run time and
+the file stays encrypted on disk.
+
+**How it stores.** `dotenvx encrypt` turns the values into ciphertext. Names stay
+readable. `DOTENV_PUBLIC_KEY` sits in the file and can only encrypt. The private key
+(`DOTENV_PRIVATE_KEY`, or `DOTENV_PRIVATE_KEY_PRODUCTION` for `.env.production`) is
+saved locally in `.env.keys`, which must not be committed. In deployment you supply the
+private key through your platform's secret settings. The docs describe the encrypted file
+as safe to commit once you have checked any plaintext values. Other key custody options
+are listed too, such as 1Password and Bitwarden.
+
+**Installing.** The README lists npm, a curl script, Homebrew and, on Windows,
+`winget install dotenvx`.
+
+### dotenv-vault, today
+
+dotenv-vault was a cloud service for syncing `.env` files. Its GitHub README, checked on
+2026-12-01, calls it "a paid only cloud service" and points to dotenvx as the free,
+cloud-less alternative. It has a "Migrating to Dotenvx" section: encrypt a production
+file with dotenvx, commit it, start the app with `dotenvx run --`, and set the private key
+on the server. The README has no explicit deprecation notice, and its paid-only note is
+dated May 2025. If you still use dotenv-vault, read that README and decide for your own
+account.
+
+### How dotenvx and evnx differ
+
+| | dotenvx | evnx |
+|---|---|---|
+| Encrypts `.env` values in the file, so the file can be committed | Yes | No. `evnx backup` makes an encrypted backup; `evnx cloud` and `evnx vault` sync encrypted copies |
+| Runs a command with the file's values | `dotenvx run --` | `evnx run --` |
+| Checks the file against a template or contract | No | `evnx validate`, `evnx spec` |
+| Scans for secrets, including in git history | No | `evnx scan` |
+| Converts to Kubernetes, Terraform, GitHub and others | No | `evnx convert` |
+
+### Use them together, and the limit
+
+evnx reads plain `.env` text. It does not decrypt dotenvx values. I made a file whose
+values start with `encrypted:`, which is how the dotenvx docs say its Classic format
+looks, and ran evnx on it:
+
+```bash
+evnx validate --env enc.env
+```
+
+```text
+  !  DATABASE_URL does not appear to be a valid URL
+     ./enc.env
+     →  Expected format: https://example.com/path
+
+  !  PORT is not a valid port number (1-65535)
+     ./enc.env
+     →  Expected format: 8080
+
+  2 warnings
+```
+
+So evnx judges the ciphertext as if it were the value. `evnx scan enc.env` also reported
+`API_TOKEN` as a high finding, "flagged by variable name — the value was not checked",
+and exited 1. Practical rule: run `evnx validate` and `evnx scan` on the plain file
+before you encrypt it, and keep the encrypted file out of the paths your hook checks.
+
+---
+
+## 4 · Doppler
+
+**What it is.** Doppler is a hosted secrets manager. Its [CLI](https://docs.doppler.com/docs/cli)
+is a lightweight binary, open source and on GitHub.
+
+**How it loads.** `doppler run -- your-command` runs the command with your secrets as
+environment variables. `doppler setup` links a folder to a project and config, so later
+commands need no `-p` or `-c` flags. Secrets are fetched from Doppler's API for that
+project and config. `doppler login` is for local development; service tokens, scoped to
+one config, are for production.
+
+**How it stores.** In Doppler, by project and config. `doppler secrets download` prints a
+config's secrets in a format you choose (json, yaml, env, env-no-quotes, docker or
+dotnet-json). Unless you pass `--no-file`, it also saves an encrypted local fallback file
+that the CLI can use if the API is unreachable. On Linux, `doppler run --mount .env`
+exposes the secrets as a named pipe that reads like a file, without writing them to disk.
+
+**Installing on Windows.** `winget install doppler.doppler`, or Scoop after adding
+Doppler's bucket.
+
+### Use them together
+
+Doppler is one of evnx's `migrate` destinations. evnx prints the commands and contacts
+nothing, so you read them before you run them:
+
+```bash
+evnx migrate --to doppler --project myapp --doppler-config dev
+```
+
+```text
+· Doppler migration
+· Requires Doppler CLI
+  Install: https://docs.doppler.com/docs/cli
+
+Upload secrets with:
+
+doppler secrets set --project myapp --config dev DATABASE_URL='postgres://localhost/app'
+doppler secrets set --project myapp --config dev PORT='8080'
+doppler secrets set --project myapp --config dev API_TOKEN='<hidden>'
+
+Summary:
+  ✓  3 command(s) generated
+     nothing has been uploaded — run the commands above
+
+Next steps:
+  1. Run the printed `doppler secrets set` commands.
+  2. Replace `.env` references in your app with `doppler run --`.
+  3. Add `doppler run -- <your-command>` to your CI/CD pipeline.
+```
+
+In a terminal evnx shows each value as `<hidden>`. When the output goes to a pipe or a
+file it prints the real values, so pipelines keep working. The commands pass values as
+arguments, which can show in `ps` and in your shell history, so run them on a machine you
+trust. `evnx migrate --help` also lists `--print-only` and `-o FILE` (mode 0600).
+
+After the move, the contract still earns its keep. `evnx validate --env -` reads the
+file from stdin, so you can check what Doppler would hand your app against
+`.env.example`. The Doppler docs show `doppler secrets download --no-file --format env`
+printing the secrets to stdout:
+
+```bash
+doppler secrets download --no-file --format env | evnx validate --env -
+```
+
+I did not run the `doppler` half. The evnx half, fed the same text from `printf`, reports
+`Missing required variable: API_TOKEN` and exits 1 when a name is absent.
+
+---
+
+## 5 · Infisical
+
+**What it is.** [Infisical](https://github.com/Infisical/infisical) calls itself "the open
+source security infrastructure platform". The repository is MIT licensed apart from its
+`ee` directories, which need an Infisical licence, and it can be self-hosted.
+
+**How it loads.** The CLI's `run` command injects secrets into a process as environment
+variables: `infisical secrets-manager run [flags] -- [command]`, alias `infisical sm run`.
+The docs say "Secrets override variables that are already set in your shell". `--env`
+(default `dev`) picks the environment, `--path` the folder, and `--watch` restarts the
+command when secrets change, for local development. `infisical login` opens a browser
+and keeps credentials in your system keyring. A machine identity needs `--projectId` or
+`INFISICAL_PROJECT_ID`. A `.infisical.yaml` file links a folder to a project.
+
+**How it stores.** In Infisical, by project, environment and folder. `secrets export`
+prints an environment's secrets as dotenv, dotenv-export, dotenv-eval, csv, json or
+yaml, to stdout or a file.
+
+**Installing on Windows.** `winget install infisical`, Scoop (add the bucket first), or
+`npm install -g @infisical/cli`.
+
+### Use them together
+
+Infisical is another `migrate` destination. `--project` takes the Infisical project ID:
+
+```bash
+evnx migrate --to infisical --project 0000-demo --infisical-env dev
+```
+
+```text
+· Infisical migration
+· Requires Infisical CLI
+  Install: https://infisical.com/docs/cli/overview
+
+Upload secrets with:
+
+infisical secrets set --projectId 0000-demo --env dev DATABASE_URL='postgres://localhost/app'
+infisical secrets set --projectId 0000-demo --env dev PORT='8080'
+infisical secrets set --projectId 0000-demo --env dev API_TOKEN='<hidden>'
+
+Summary:
+  ✓  3 command(s) generated
+     nothing has been uploaded — run the commands above
+
+Next steps:
+  1. Authenticate with `infisical login`.
+  2. Run the printed `infisical secrets set` commands.
+  3. Replace your app's .env with `infisical run -- <command>`.
+```
+
+`--dry-run` shows the project, environment and count without printing any command. The
+same warnings apply as for Doppler. One difference to know before you switch
+`evnx run` for `infisical run`: with evnx, the file's value replaces a variable already in
+your environment by default, and `--prefer env` reverses that. Infisical's docs say its
+secrets override variables already set in your shell, with no flag mentioned.
+
+---
+
+## 6 · 1Password CLI
+
+**What it is.** The 1Password CLI (`op`) works with the secrets in your 1Password account.
+
+**How it loads.** `op run` "runs the provided command in a subprocess with the secrets
+made available as environment variables", for the life of that process. Your files hold
+**secret references**, not secrets. A reference is a URI such as
+`op://development/GitHub/credentials/personal_token`, built from the names of the vault,
+item, section and field. A variable can point at a reference in an environment file:
+
+```bash
+op run --env-file="./prod.env" -- aws
+```
+
+Output is masked by default: secrets printed to stdout or stderr show as
+`<concealed by 1Password>`, and `--no-masking` turns that off. The 1Password docs warn
+that you should assume processes on your computer can read the environment of other
+processes run by the same user.
+
+**Installing on Windows.** `winget install 1password-cli`. The CLI integrates with the
+1Password desktop app, or you use a service account for headless use.
+
+### `op run` and `evnx run`
+
+They look alike and differ in where the values come from.
+
+| | `op run` | `evnx run` |
+|---|---|---|
+| Source of values | 1Password, through `op://` references | A local `.env` file (`--env`, `--env-name`) |
+| What the file holds | References | The values |
+| Sign-in needed | Yes, 1Password | No |
+| Passes values how | Environment of a subprocess | The file is read and handed to the child in its environment block, never its arguments |
+| Output masking | On by default, `--no-masking` to stop | Off in a terminal, on when output is not a terminal; `--mask` and `--no-mask` force it |
+| Refuses dangerous names | Not stated in the docs | `PATH`, `LD_*`, `NODE_OPTIONS` and similar are refused unless `--allow-unsafe-names` |
+
+To see evnx's masking, run a command with a secret-looking name. The output went to a
+pipe here, so masking was on:
+
+```bash
+evnx run -- sh -c 'echo "token=$API_TOKEN port=$PORT"'
+```
+
+```text
+token=*** port=8080
+```
+
+### Use them together
+
+A file of `op://` references is valid dotenv text, so evnx can check its shape. I ran
+this on a file where two values were references:
+
+```bash
+evnx validate --env op.env
+evnx scan op.env
+```
+
+```text
+✓ All required variables present
+✓ All checks passed
+…
+  ✓  No secrets detected
+```
+
+Both exit 0. `validate` tells you every name in `.env.example` is present. It does not
+resolve the references or know whether they point at a real 1Password item, so a wrong
+vault name passes. That check belongs to `op`.
+
+---
+
+## 7 · Which to pick
+
+| Your situation | Start with | Add evnx for |
+|---|---|---|
+| Solo project, one `.env`, worried about a leaked key | evnx | `evnx scan` in a git hook, `evnx validate` before you start the app |
+| You `cd` between many projects and want variables set automatically | direnv | `evnx validate` in `.envrc`, `evnx scan` in a hook |
+| You want to commit encrypted env files and keep one workflow | dotenvx | Validate and scan the plain file before encrypting; `evnx convert` for CI formats |
+| A team needs central secrets with access control and an audit trail | Doppler or Infisical | `evnx migrate` for the first upload, `evnx validate` against `.env.example`, `evnx scan` to keep `.env` out of git |
+| You must self-host the secrets platform | Infisical (self-hostable per its docs) | Same as above |
+| Your team already keeps secrets in 1Password | 1Password CLI, `op run` | `evnx validate` and `evnx scan` on the reference file |
+| You need `.env` values in Kubernetes, Terraform or GitHub Actions secrets | evnx | `evnx convert --to …` or `evnx migrate --to github` |
+| An AI coding agent runs in your repository | Any of them | `evnx run` hands values to one command only; see [AI coding agents](/guides/use-cases/ai-coding-agents) |
+
+Rules of thumb:
+
+- A loader (direnv, dotenvx, `evnx run`) answers "how do values reach my process?".
+- A secrets manager (Doppler, Infisical, 1Password) answers "where do the real values
+  live, and who may read them?".
+- evnx answers "is the file right, is it safe to commit, and how do I move it?".
+
+You can use more than one. Do not run two loaders for the same variable, because it is
+hard to tell which value won.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `evnx validate` warns that a URL or port is invalid on an encrypted file | evnx reads the ciphertext as the value | Validate and scan the plain file before encrypting; skip the encrypted file in hooks |
+| `direnv: error .envrc is blocked` | direnv needs you to approve a new or changed `.envrc` | Review the file, then run `direnv allow .` |
+| The value in your app is not the one in `.env` | A variable of the same name is already set, and the tool's precedence differs | evnx replaces it by default; `--prefer env` keeps yours. For other tools, read their precedence rules |
+| `evnx migrate --to doppler` uploaded nothing | `migrate` prints the commands for these destinations and contacts nothing | Read the output, then run the commands |
+| `evnx run` refuses a name like `PATH` | Names that start programs are refused by default | Remove it from the file, or pass `--allow-unsafe-names` if you mean it |
+| `op run` prints `<concealed by 1Password>` | Masking is on by default | Use `--no-masking` only when you need to see the value |
+
+---
+
+## Sources
+
+Official pages only. Read on 2026-12-01.
+
+- direnv: [home page](https://direnv.net/) and [stdlib manual](https://direnv.net/man/direnv-stdlib.1.html)
+- dotenvx: [documentation](https://dotenvx.com/docs/), [encrypted .env](https://dotenvx.com/docs/encrypted-env-file/), [.env.keys](https://dotenvx.com/docs/env-keys-file/), [quickstart](https://dotenvx.com/docs/quickstart), [repository README](https://github.com/dotenvx/dotenvx)
+- dotenv-vault: [repository README](https://github.com/dotenv-org/dotenv-vault)
+- Doppler: [CLI overview](https://docs.doppler.com/docs/cli), [accessing secrets](https://docs.doppler.com/docs/accessing-secrets), [install the CLI](https://docs.doppler.com/docs/install-cli)
+- Infisical: [CLI overview](https://infisical.com/docs/cli/overview), [CLI install](https://infisical.com/docs/cli/install.md), [CLI reference](https://infisical.com/docs/cli/reference-agents), [repository](https://github.com/Infisical/infisical)
+- 1Password: [secrets in environment variables](https://www.1password.dev/cli/secrets-environment-variables), [`op run` reference](https://www.1password.dev/cli/reference/commands/run), [get started](https://www.1password.dev/cli/get-started)
+- evnx: `evnx run --help`, `evnx migrate --help`, `evnx validate --help`, and the runs shown above (0.16.0)
+
+Related: [How .env reaches your tools](/guides/reference/how-env-reaches-your-tools),
+[Getting your secrets out](/guides/reference/getting-your-secrets-out) and the
+[`evnx migrate` guide](/guides/commands/migrate).

@@ -1,0 +1,402 @@
+---
+title: "Open-source maintainers: a safe .env setup for contributors"
+section: use-cases
+order: 26
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "Give contributors a .env.example they can trust, a one-minute first run, a pre-commit scan, and a CI check that works on fork pull requests without secrets. Scan the history before you make a private repository public."
+difficulty: beginner
+timeToComplete: "25 minutes"
+tags: ["open-source", "contributors", "pre-commit", "github-actions", "scan", "history"]
+commands: ["doctor", "init", "scan", "scan hook install", "set", "validate"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+In an open-source project, strangers copy your setup instructions and open pull
+requests. Two things go wrong again and again: a contributor commits a real key by
+accident, and a new contributor cannot tell which variables the app needs.
+
+This guide sets up both ends. Every evnx output below is from a real run of evnx 0.16.0
+in a scratch Express project called `tinyhook`. Keys are built at run time and shortened
+here.
+
+| Problem | The usual way | With evnx |
+|---|---|---|
+| What does the app need? | A README table that drifts | `.env.example` plus a `[vars]` contract that `evnx validate` checks |
+| First run | `cp .env.example .env`, then guess | `evnx init --yes`, then `evnx set --fill` |
+| Key in a commit | A review comment, after the fact | A pre-commit hook blocks it |
+| CI on fork PRs | Secrets are missing, so checks fail or are skipped | `evnx scan` needs no secrets |
+| Going public | Hope nothing old is in the history | `evnx scan --history` first |
+
+---
+
+## 1 · The template and the contract
+
+Commit a `.env.example` that has **every name and no real value**. Comments are the
+documentation:
+
+```bash
+# .env.example
+# Port the server listens on
+PORT=3000
+
+# Postgres connection string (local dev: docker compose up db)
+DATABASE_URL=postgres://user:password@localhost:5432/tinyhook
+
+# Secret used to sign webhooks. Any random string works locally.
+WEBHOOK_SECRET=changeme
+
+# Optional: a personal access token for the GitHub integration tests
+GITHUB_TOKEN=
+```
+
+Then let evnx write the contract from it:
+
+```console
+$ evnx init --yes
+· .env.example is the project's template: kept as it is
+✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .env from .env.example
+  ✓ 4 names from .env.example → .evnx.toml (3 secret, 2 with a format)
+```
+
+`init` kept your template, created a private `.env`, wrote the git-ignore lines and
+recorded one `[vars]` entry per name. Open `.evnx.toml` and review it. Mark optional
+names and add descriptions, because contributors read this file:
+
+```toml
+[vars.GITHUB_TOKEN]
+description = "Optional: only the GitHub integration tests need it"
+required = false
+secret = true
+
+[vars.WEBHOOK_SECRET]
+description = "Any random string works locally"
+required = true
+secret = true
+```
+
+Commit `.env.example` and `.evnx.toml`. Never commit `.env`.
+
+<Callout type="warning" title="Do not put a real-looking password in the template">
+My first template used `postgres://tinyhook:tinyhook@localhost:5432/tinyhook`. `init`
+warned: `.env.example holds what looks like a real credential: DATABASE_URL`. A
+template is committed and public, so evnx wants a placeholder. `user:password` stopped
+the warning.
+</Callout>
+
+---
+
+## 2 · A new contributor's first run
+
+Put these four lines in your README:
+
+```bash
+git clone https://github.com/you/tinyhook && cd tinyhook
+evnx init --yes      # creates a private .env from .env.example
+evnx set --fill      # asks for each value that is still a placeholder
+evnx validate        # checks the names and formats
+npm start
+```
+
+What a contributor sees. In a fresh clone `init` reads your template and writes only
+`.env`:
+
+```console
+$ evnx init --yes
+· .env.example is the project's template: kept as it is
+✓ Created .env from .env.example
+```
+
+`validate` then lists what is still a placeholder:
+
+```console
+$ evnx validate
+  ✗  WEBHOOK_SECRET looks like a placeholder
+     ./.env
+  ✗  GITHUB_TOKEN looks like a placeholder
+     ./.env
+  2 errors
+Validation failed: 2 errors
+```
+
+`set --fill` asks for each one. A secret-looking name is typed with no echo, and Enter
+skips it:
+
+```console
+$ evnx set --fill
+./.env: 2 values to fill in. Enter skips one; Ctrl-C writes nothing.
+Value for WEBHOOK_SECRET (1 of 2), Enter to skip: [hidden]
+Value for GITHUB_TOKEN (2 of 2), Enter to skip: [hidden]
+✓ ./.env: filled WEBHOOK_SECRET (values hidden)
+  backup ./.env.bak   undo: evnx undo .env
+  skipped: GITHUB_TOKEN
+```
+
+`set --fill` needs a terminal. With none (a script, a devcontainer post-create step) it
+exits 4 and tells you to set values one at a time:
+
+```console
+$ evnx set --fill </dev/null
+Error: --fill asks for 2 values in ./.env, and there is no terminal to ask on.
+  One at a time:     evnx set WEBHOOK_SECRET=VALUE   (or pipe it: printf %s "$V" | evnx set WEBHOOK_SECRET)
+```
+
+Preview what it will ask with `evnx set --fill --dry-run`.
+
+### Two things I hit
+
+<Callout type="warning" title="A weak local secret is an error">
+I typed `local-dev-secret` for `WEBHOOK_SECRET` and the check that `set --fill` runs
+afterwards said `WEBHOOK_SECRET is too weak or predictable`. If your template says "any
+random string works", tell contributors to use a long one, for example
+`openssl rand -hex 16`. A 32-character hex value passed.
+</Callout>
+
+<Callout type="warning" title="An optional name that is empty still fails">
+In the contract `GITHUB_TOKEN` has `required = false`, but a line `GITHUB_TOKEN=` in
+`.env` is still reported as `looks like a placeholder`. Ignoring that issue type moves
+the report to `is too weak or predictable`, so it does not help. What does pass: the
+name **absent** from `.env`. Contributors who skip the optional token can delete that
+line, or you can leave optional names out of `.env.example` as a comment
+(`# GITHUB_TOKEN=`). Treat this as a known gap until it is fixed.
+</Callout>
+
+---
+
+## 3 · A pre-commit scan on every contributor's machine
+
+Two ways. Pick the one your project already uses.
+
+**The pre-commit framework.** The config is committed, so each contributor runs
+`pre-commit install` once:
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/urwithajit9/evnx
+    rev: v0.16.0
+    hooks:
+      - id: evnx-scan-installed
+```
+
+`evnx-scan-installed` uses the `evnx` already on `PATH`, so contributors need to
+install evnx first (`brew install evnx`, `npm i -g @evnx/cli`, `scoop install evnx`).
+The `evnx-scan` hook builds evnx from source on first use instead, which is slow; I
+stopped one after two minutes. The hook scans the staged files only.
+
+A commit with a key in it:
+
+```console
+$ git commit -m "oops"
+evnx — Secret Scanner (installed evnx)...................................Failed
+- hook id: evnx-scan-installed
+- exit code: 1
+
+  scanning .pre-commit-config.yaml, src/oops.js
+
+  ✗  Stripe Secret Key (LIVE)                    critical
+     src/oops.js:1  sk_live_…c8
+     →  revoke at https://dashboard.stripe.com/apikeys
+
+  1 finding  ·  1 critical
+```
+
+**evnx's own hook**, with no framework:
+
+```bash
+evnx scan hook install
+```
+
+It adds a block to `.git/hooks/pre-commit`. If evnx is missing, the commit is blocked
+and says how to install it. More in
+[Never commit a secret again](/guides/use-cases/prevent-secret-leaks).
+
+<Callout type="info" title="A hook is a courtesy, not a gate">
+Contributors can skip a hook with `git commit --no-verify`, and a hook only runs on a
+machine that installed it. That is why CI (section 4) is the real check.
+</Callout>
+
+---
+
+## 4 · CI for pull requests from forks
+
+GitHub's rule, from its [events documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows):
+for a `pull_request` workflow triggered from a fork, "secrets are not passed to the
+runner", except `GITHUB_TOKEN`, and that token has read-only permissions. A check that
+needs `STRIPE_SECRET_KEY` cannot run there. A scan needs nothing:
+
+```yaml
+name: env-checks
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    container: ghcr.io/urwithajit9/evnx:0.16.0
+    steps:
+      - uses: actions/checkout@v5
+      - run: evnx scan --no-config --format github
+      - run: evnx sync --check --skip-without-env
+```
+
+- `scan --no-config --format github` writes an annotation on the pull request for each
+  finding. `--no-config` ignores the repository's `.evnx.toml`, so a pull request cannot
+  switch off a rule or add an exclude to get a key past the gate. Rule files in
+  `.evnx/rules/` still apply. The trade-off: your own `[scan]` excludes do not apply
+  either, so a fixtures folder with fake keys needs an inline `evnx:allow` comment.
+- `sync --check --skip-without-env` checks the template against the contract. A CI
+  checkout has no `.env`, so without that flag the step fails. I ran it in a fresh
+  clone: `✓ .env.example declares every required variable (2)`.
+- `permissions: contents: read` keeps the token small even on branches in your own
+  repository.
+
+I ran `evnx scan --no-config --format github` on a fresh clone with no findings; it
+printed no annotations and exited 0.
+
+<Callout type="warning" title="Do not use pull_request_target to get secrets">
+GitHub's docs say `pull_request_target` "runs in the context of the default branch" and
+warn that running untrusted code on it "may lead to security vulnerabilities". A
+fork's code with your secrets is exactly what a contributor-proofing setup must not
+allow. Keep secret-backed checks (integration tests against a real API) for pushes to
+your own branches and for `workflow_dispatch`, and let fork PRs run the scan only.
+</Callout>
+
+### First-time contributors
+
+GitHub may hold workflow runs from a first-time contributor's fork until a maintainer
+approves them. The [approval docs](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/approving-workflow-runs-from-public-forks)
+say to review the changes, especially anything under `.github/workflows/`, before you
+select **Approve workflows to run**. Read the workflow diff first.
+
+---
+
+## 5 · Before you make a private repository public
+
+A key you committed and removed is still in every clone. Scanning the files on disk will
+not find it. Scan the history:
+
+```console
+$ evnx scan
+  ✓  No secrets in files git would commit
+
+$ evnx scan --history
+  evnx scan  Checking history: HEAD
+
+  ✗  AWS Access Key                              critical
+     deploy.cfg@1a1f02d:2  AKIA…0B
+     !  matches a live key format, not a placeholder
+     →  revoke at https://console.aws.amazon.com/iam
+
+  1 finding  ·  1 critical
+
+Next steps:
+  1. Revoke or rotate the keys above — assume they are compromised
+  2. Remove them from history: git filter-repo --path deploy.cfg --invert-paths
+  3. Force push, after coordinating with everyone who has a clone
+```
+
+The disk scan was clean and the history scan was not: the file was added in one commit
+and deleted in the next.
+
+A checklist:
+
+1. Run `evnx scan --history all` so every branch and tag is read, not just `HEAD`.
+2. **Rotate every key it finds first.** Rewriting history does not un-leak a key.
+3. Rewrite history with `git filter-repo`, as the output says, or start a new
+   repository from a clean tree if the history is not worth keeping.
+4. Run `evnx scan --history` again until it is clean.
+5. Add the hook (section 3) and the CI check (section 4) before the first outside pull
+   request.
+
+GitHub also scans public repositories on its own: its
+[security features page](https://docs.github.com/en/code-security/getting-started/github-security-features)
+lists secret scanning alerts and push protection as available for public repositories by
+default. They run on top of evnx, not instead: evnx runs on your machine and in CI
+before the push.
+
+More on the history scan, including a pre-push hook, in
+[Scan your git history and block pushes](/guides/use-cases/scan-history-and-block-pushes).
+
+---
+
+## 6 · AI coding agents on your project
+
+Contributors will use agents. `evnx doctor` checks whether an agent configured in the
+repository can read `.env`. In a project with no agent files it says nothing was
+checked:
+
+```console
+$ evnx doctor
+  ·  AI coding agents and .env
+     No agent configuration found in this project, so nothing was checked. An agent set up outside the project can read .env.
+```
+
+Add a `CLAUDE.md` and `.claude/settings.json`, and the same check warns:
+
+```console
+  !  AI coding agents and .env
+     Claude Code can read .env: add to permissions.deny in .claude/settings.json:
+         "Read(./.env)", "Read(./.env.*)"
+       (an agent allowed to run shell commands can still read it)
+  1 warning  ·  5 checks passed
+```
+
+It names the rule to add but did not add it: `evnx doctor --fix` printed the same
+warning and left `.claude/settings.json` unchanged. Add the two `deny` entries by hand
+and commit the file. As the output says, a deny rule on file reads does not stop an
+agent that is allowed to run shell commands. The full picture is in
+[Using evnx with AI coding agents](/guides/use-cases/ai-coding-agents).
+
+---
+
+## 7 · A CONTRIBUTING snippet
+
+Copy this into `CONTRIBUTING.md`:
+
+```markdown
+## Environment variables
+
+This project reads its settings from a `.env` file. It is private to your machine and
+git ignores it.
+
+1. Install [evnx](https://docs.evnx.dev/guides/getting-started/installation).
+2. `evnx init --yes` creates `.env` from `.env.example`.
+3. `evnx set --fill` asks for each value. Use a long random string where a secret is
+   needed. Press Enter to skip the optional ones.
+4. `evnx validate` checks that nothing is missing.
+
+Never commit `.env`, and never paste a real key into `.env.example`, an issue or a pull
+request. If you do by accident, tell us: the key must be revoked, not just deleted.
+
+To get the same check on every commit, run `pre-commit install` once. Pull requests
+are scanned for secrets automatically.
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `init` says `.env.example holds what looks like a real credential` | A value in the template looks live. Replace it with `user:password` style filler |
+| `set --fill` exits 4 | No terminal. Use `evnx set NAME=VALUE`, or pipe the value in |
+| `WEBHOOK_SECRET is too weak or predictable` | Use a longer random value, such as `openssl rand -hex 16` |
+| An optional empty name fails `validate` | Delete its line from `.env`, or comment it out in `.env.example` |
+| The pre-commit hook says evnx is not found | `evnx-scan-installed` needs evnx on `PATH`. Install it, or use the `evnx-scan` hook, which builds it |
+| CI step `sync --check` exits 2 | A checkout has no `.env`. Add `--skip-without-env` |
+| A fork PR's workflow does not start | It may be waiting for a maintainer to approve it |
+| `scan` finds fake keys in test fixtures | Add `evnx:allow <rule> reason=used-in-tests` on that line, or `--exclude` in config for local runs |
+
+## Sources
+
+- GitHub Docs, [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows): `pull_request` from forks, `pull_request_target`
+- GitHub Docs, [Approving workflow runs from public forks](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/approving-workflow-runs-from-public-forks)
+- GitHub Docs, [GitHub security features](https://docs.github.com/en/code-security/getting-started/github-security-features): secret scanning and push protection for public repositories
+- pre-commit, [Usage](https://pre-commit.com/#usage): `pre-commit install`, `.pre-commit-config.yaml`

@@ -1,0 +1,447 @@
+---
+title: "evnx on Windows"
+section: getting-started
+order: 1.7
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "Install evnx on Windows with winget, Scoop, npm, pipx or uv, then use it from PowerShell: quoting, setting variables, evnx run, git hooks, CRLF and UTF-16 files, file permissions and PATH problems."
+difficulty: beginner
+timeToComplete: "15 minutes"
+tags: ["windows", "powershell", "winget", "scoop", "install", "git-hooks"]
+commands: ["cloud", "doctor", "get", "parse", "run", "scan", "scan hook", "scan hook install", "scan hook status", "scan hook uninstall", "set", "validate"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+This page is for people who use evnx on Windows 10 or 11, mostly from PowerShell. It
+covers the install channels, the PowerShell habits that trip people up, and the few
+places where Windows behaves differently from Linux and macOS.
+
+<Callout type="warning" title="Read this first: what was tested where">
+Every evnx output on this page was produced by evnx 0.16.0 **on Linux**. The commands
+behave the same on Windows except for paths (`.\.env` instead of `./.env`) and the
+points in sections 4 to 7, which say so. Nothing here was run on a Windows machine. The
+install facts come from the [installation page](/guides/getting-started/installation)
+and the official winget, Scoop, npm, pipx and uv docs. Statements about what evnx does
+on Windows come from reading the evnx 0.16.0 source and changelog, and are marked as
+such. If your Windows result differs from this page, trust your result and tell us.
+</Callout>
+
+---
+
+## 1 · Install
+
+evnx ships a Windows x64 build. Pick one channel and stay with it. A second channel
+adds a second copy, and the older one can win on your `PATH`.
+
+| Channel | Install | Upgrade | Where it puts evnx |
+|---|---|---|---|
+| winget | `winget install urwithajit9.evnx` | `winget upgrade urwithajit9.evnx` | Under `%LOCALAPPDATA%\Microsoft\WinGet\` |
+| Scoop | `scoop bucket add evnx https://github.com/urwithajit9/scoop-evnx` then `scoop install evnx` | `scoop update evnx` | A shim in `~\scoop\shims` |
+| npm | `npm install -g @evnx/cli` | run the same command again | `%AppData%\npm` |
+| pipx | `pipx install evnx` | `pipx upgrade evnx` | `%USERPROFILE%\.local\bin` |
+| uv | `uv tool install evnx` | `uv tool upgrade evnx` | uv's tool executable folder |
+| GitHub Release | Download `evnx-x86_64-pc-windows-msvc.zip`, check its `.sha256` | Download again | Wherever you unzip it |
+
+The first two rows and the last come from the
+[installation page](/guides/getting-started/installation) and
+[Managing your evnx install](/guides/reference/managing-your-evnx-install), which also
+list uninstall commands. Notes on each channel:
+
+- **winget.** The winget docs say an install needs an exact string, and recommend
+  `winget install --id <ID> -e` when a name could match more than one package. For evnx
+  that is `winget install --id urwithajit9.evnx -e`. winget is often the last channel to
+  get a release, because Microsoft validates each one first.
+- **Scoop.** Scoop's README says to install it from a regular, non-admin PowerShell, and
+  that Windows 10 client devices restrict PowerShell scripts by default, so its installer
+  starts with `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`.
+  Adding a bucket is `scoop bucket add <name>`.
+- **npm.** The npm docs say global executables on Windows are linked directly into the
+  prefix, `%AppData%\npm` by default, and that this folder must be on your `PATH`. The
+  `@evnx/cli` package pulls in a platform package, `@evnx/evnx-win32-x64`, as an optional
+  dependency. Nothing runs at install time.
+- **pipx.** PyPI lists a `win_amd64` wheel for evnx 0.16.0, which holds a prebuilt
+  `evnx.exe`, not Python code. Install pipx itself with `scoop install pipx` or
+  `py -m pip install --user pipx`, then run `pipx ensurepath` and restart the terminal.
+- **uv.** The uv docs say `uv tool install` puts each tool in its own isolated
+  environment and, on Windows, copies its executables into the executable directory. If
+  uv warns that the directory is not on `PATH`, run `uv tool update-shell`. `uvx evnx
+  --version` runs evnx once without installing it. It fails if pipx already installed an
+  `evnx` there; `--force` overrides.
+- **Cargo.** Works on Windows if you have the Rust toolchain. Use
+  `cargo install evnx --all-features`.
+
+Check the install:
+
+```powershell
+evnx --version
+```
+
+```text
+evnx 0.16.0
+```
+
+If you suspect two copies, `Get-Command evnx -All` lists every one PowerShell can see,
+in the order it would use them.
+
+---
+
+## 2 · PowerShell habits that matter
+
+evnx reads the files and arguments you give it. PowerShell decides what those are first.
+These rules are from Microsoft's PowerShell documentation.
+
+### Quoting
+
+| You type | PowerShell sends | Use it for |
+|---|---|---|
+| `'cost $5'` | `cost $5` | Anything with a `$`, a backtick or a double quote. Single quotes are verbatim |
+| `"cost $5"` | `cost ` plus whatever `$5` expands to | Only when you want PowerShell to substitute a variable |
+| `'don''t'` | `don't` | A single quote inside single quotes is doubled |
+
+A value with a `$` is the common trap. In double quotes, PowerShell expands `$name` before
+evnx sees it. Use single quotes:
+
+```powershell
+evnx set 'MSG=cost $5 and more' --yes
+```
+
+On Linux the same command writes this line and reads it back unchanged:
+
+```text
+MSG='cost $5 and more'
+```
+
+```bash
+evnx get MSG
+```
+
+```text
+cost $5 and more
+```
+
+For a secret, skip the argument. `evnx set API_TOKEN` asks for the value with no echo, so
+it is not left in your command history.
+
+### Setting variables
+
+| Goal | PowerShell |
+|---|---|
+| Read one | `$env:PORT` |
+| Set for this session | `$env:PORT = '9000'` |
+| Remove for this session | `Remove-Item Env:\PORT` |
+| List all | `Get-ChildItem Env:` |
+| Set for your account, for new processes | `[Environment]::SetEnvironmentVariable('PORT', '9000', 'User')` |
+
+Two facts from the PowerShell docs. `$env:` changes only the current session, and
+variable names are not case-sensitive on Windows. The `'User'` form persists outside the
+session, and Windows keeps those values in the registry, so do not put a secret there.
+Put it in a `.env` file and use `evnx run`.
+
+### `.env` files are not PowerShell scripts
+
+`evnx` reads `KEY=value` lines. It does not run them, and PowerShell cannot run them
+either. To load a file into the current shell you would need your own script. `evnx run`
+makes that unnecessary.
+
+---
+
+## 3 · `evnx run` from PowerShell
+
+`evnx run` reads the file and gives the values to one command. Your shell does not keep
+them.
+
+```powershell
+evnx run -- node server.js
+evnx run --env-name staging -- python app.py
+```
+
+Two points from `evnx run --help` matter on Windows.
+
+**The command runs directly, not through a shell.** A pipeline or a PowerShell cmdlet is
+not a program. Ask for a shell when you need one, and single-quote the script so your
+outer PowerShell does not expand `$env:PORT` first:
+
+```powershell
+evnx run -- powershell -NoProfile -Command 'Write-Output $env:PORT'
+```
+
+On Linux the same idea, with `sh -c` and single quotes, printed:
+
+```bash
+evnx run -- sh -c 'echo "token=$API_TOKEN port=$PORT"'
+```
+
+```text
+token=*** port=8080
+```
+
+`API_TOKEN` shows as `***` because the output went to a pipe, and evnx masks secret
+values when output is not a terminal. `--mask` and `--no-mask` force it either way.
+
+<Callout type="warning" title="npm, npx and other .cmd programs: untested here">
+On Windows, npm is a `.cmd` file, not an `.exe`. I could not test how `evnx run -- npm
+test` finds it. If evnx cannot find the program, try the shell route:
+`evnx run -- cmd /c npm test`. If that works for you, tell us and we will update this box.
+</Callout>
+
+**A variable already in your session.** By default the file wins. `--prefer env` keeps the
+value you set in your session and only fills the names you did not set:
+
+```powershell
+$env:PORT = '1'
+evnx run --prefer env -- node server.js
+```
+
+On Linux, with `PORT=1` set and the file saying `PORT=8080`, evnx printed a note on
+stderr and the command saw `1`:
+
+```text
+  kept from your environment: PORT
+port=1
+```
+
+**Windows-specific limits.** From `evnx run --help`: on Windows there is no signal
+forwarding and no job object. The command can outlive evnx when the console closes, and
+its exit code is passed through. If a long-running command matters to you, close it from
+its own window, not by closing the terminal.
+
+---
+
+## 4 · Git hooks on Windows
+
+`evnx scan hook install` writes a `pre-commit` hook that runs `evnx scan --staged`. This
+is the text it wrote in a scratch repository on Linux:
+
+```text
+#!/bin/sh
+# >>> evnx scan (managed) >>>
+# Added by `evnx scan hook install`; `evnx scan hook uninstall` removes it.
+if [ "$(git config --bool hooks.evnx-scan)" = "false" ]; then
+  echo "evnx scan: skipped (git config hooks.evnx-scan is false)" >&2
+elif ! command -v evnx >/dev/null 2>&1; then
+  echo "evnx scan: evnx is not on PATH, so this commit was not checked and is blocked." >&2
+  echo "  Install it (https://evnx.dev/install.sh), or commit with git commit --no-verify" >&2
+  exit 1
+else
+  evnx scan --staged
+  …
+fi
+# <<< evnx scan <<<
+```
+
+It is a **`sh` script**, not a PowerShell or batch file. That has three consequences.
+
+1. **It needs a `sh` to run it.** Git for Windows includes one. Its site says it provides
+   "a BASH emulation used to run Git from the command line". In practice Git runs a hook
+   whose first line is `#!/bin/sh` through that shell. I could not find this stated on an
+   official page, and I could not test it on Windows, so test it once after installing:
+   make a commit with a harmless staged change and look for the scan output.
+2. **The `PATH` seen by the hook is the one `git commit` was started with.** If you commit
+   from a GUI or an editor started before you installed evnx, the hook may not find it.
+   The hook says so and blocks the commit, rather than skipping the check. Restart the
+   program, or fix `PATH` (section 7).
+3. **A different hook runner is an option.** If a shell script hook does not suit your
+   setup, the `pre-commit` framework is described on the
+   [installation page](/guides/getting-started/installation).
+
+The git docs add two general rules: a hook that is not executable is ignored, and
+`git commit --no-verify` skips a `pre-commit` hook once. On Unix evnx makes a new hook
+executable (mode 755). On Windows the executable bit is not something you set by hand;
+check with `evnx scan hook status` and a test commit rather than assuming.
+
+```bash
+evnx scan hook status
+```
+
+```text
+installed: …/.git/hooks/pre-commit
+```
+
+The path is shortened here. On Windows it is a Windows path.
+
+To turn the hook off for one repository: `git config hooks.evnx-scan false`. To remove
+it: `evnx scan hook uninstall`.
+
+---
+
+## 5 · Line endings, BOMs and UTF-16
+
+Windows tools like CRLF line endings. evnx handles that, and two related traps.
+
+### CRLF is fine
+
+I made a `.env` with CRLF line endings, checked the bytes with `od -c` (`\r \n` after
+each line), and ran evnx on it.
+
+```bash
+evnx parse
+```
+
+```text
+   1  DATABASE_URL  secret
+   2  PORT
+   3  API_TOKEN     secret
+   4  DEBUG
+```
+
+The `\r` is not part of any value. `PORT` has length 4 (`8080`), `DEBUG` has length 4
+(`true`), and a command run with `evnx run` sees `8080` and `true`, the same as from an
+LF file. `evnx validate` also treated the file as normal. `evnx set` keeps the file's
+endings: changing `PORT` and adding `EXTRA` left every line, including the new one,
+ending in `\r\n`. A quoted value that spans lines is read as `l1\nl2`.
+
+### Git may convert your `.env`
+
+If you commit a `.env.example`, git may change its line endings on checkout, depending on
+`core.autocrlf` and `.gitattributes`. The git docs say that when `text` is set and
+nothing else is configured, the default is `eol=crlf` on Windows. evnx reads either, so
+this is not a problem for evnx. It matters when the same file is read by something that
+dislikes CRLF, such as a shell that sources it or a Docker build on Linux. To keep one
+ending, add a line to `.gitattributes`:
+
+```text
+.env.example text eol=lf
+```
+
+### A byte-order mark is skipped
+
+Some Windows editors add a UTF-8 BOM. I ran `evnx parse` on a file that starts with the
+BOM bytes; it listed `FOO` and `BAZ` with no error. (The 0.12.0 changelog says
+earlier versions read the mark into the first key's name.)
+
+### UTF-16 is refused, not misread
+
+PowerShell is the usual cause. The PowerShell docs say that in Windows PowerShell 5.1 the
+`>` and `>>` operators and `Out-File` write **UTF-16LE**. PowerShell 7 writes UTF-8
+without a BOM. So this can produce a file evnx will not read:
+
+```powershell
+'PORT=8080' > .env                # Windows PowerShell 5.1: UTF-16LE
+```
+
+evnx refuses such a file with exit 2 rather than guessing:
+
+```bash
+evnx parse --env .env.u16b
+```
+
+```text
+Error: ./.env.u16b is UTF-16. Save it as UTF-8 (in PowerShell: `Set-Content -Encoding utf8`).
+```
+
+`validate` and `run` give the same error. `evnx scan` does read UTF-16 files: given a
+UTF-16 file with a fake token in it, it reported `API_TOKEN` and a connection-string
+password, and exited 1. Fix the encoding with:
+
+```powershell
+Get-Content .env | Set-Content -Encoding utf8 .env.utf8
+```
+
+In Windows PowerShell 5.1, `-Encoding utf8` writes a BOM; in PowerShell 7 it does not.
+evnx accepts both. Better still, let evnx write the file: `evnx set` and the other
+commands that write a `.env` write UTF-8.
+
+---
+
+## 6 · File permissions
+
+On Linux and macOS evnx makes secret files mode `600` and `evnx doctor` warns about
+anything looser. Windows has no such modes. What evnx does there is **read from its
+0.16.0 source and changelog, not from a Windows run**:
+
+- **Writing.** When evnx writes a file that holds secrets (`.env`, backups, `credentials.json`
+  for `evnx cloud`) it runs `icacls <file> /reset`, then `icacls <file> /inheritance:r
+  /grant:r DOMAIN\USER:(F)` plus full control for SYSTEM and Administrators. That removes
+  every other entry, inherited or explicit. SYSTEM and Administrators keep access, like
+  root on a `600` file, so backup and antivirus tools keep working. The 0.15.0 changelog
+  documents this change.
+- **If `icacls` fails.** A `.env` is still written, with a warning. `credentials.json` is
+  not written at all.
+- **Checking.** `evnx doctor` checks no modes on Windows. Its permission check reports
+  "Skipped: Windows platform — permission checks need a Unix-like system". It does not read ACLs, so it cannot tell you a file
+  is shared. `evnx doctor --fix` does set owner-only access on `.env` backups it finds.
+- **Messages.** evnx does not print `0600` on Windows, because nothing sets a mode there.
+
+What this does **not** do: it does not change a file you created yourself in an editor.
+The folder's own permissions apply to that. If you copy a `.env` into a shared folder,
+check it with Explorer or `icacls .env`. A file evnx did not write is a file evnx did not
+restrict.
+
+A side effect to know: because other accounts lose access, a service or another user that
+read your `.env` before will now be refused. Grant it access again, if that is intended.
+
+---
+
+## 7 · PATH problems
+
+Most "evnx is not recognized" errors are `PATH`, not evnx.
+
+```powershell
+evnx --version
+```
+
+```text
+evnx : The term 'evnx' is not recognized as the name of a cmdlet, function, script file, or operable program.
+```
+
+The message above is PowerShell's usual wording for any unknown command. It is shown to
+help you recognise it, not captured from evnx.
+
+| Where evnx is | Folder that must be on `PATH` | Fix |
+|---|---|---|
+| winget | The WinGet folder under `%LOCALAPPDATA%` | Open a new terminal; if it still fails, add the folder |
+| Scoop | `~\scoop\shims` | Open a new terminal; if it still fails, add the folder |
+| npm | `%AppData%\npm` | Add it to your user `PATH` |
+| pipx | `%USERPROFILE%\.local\bin` | `pipx ensurepath`, then restart the terminal |
+| uv | uv's tool executable folder | `uv tool update-shell`, then restart the terminal |
+| unzipped release | The folder you unzipped to | Add that folder |
+
+The pipx docs state that `pipx ensurepath` adds both the pip Scripts folder and
+`%USERPROFILE%\.local\bin` to your search path, and that you restart the terminal after.
+For the npm folder, the npm docs say the prefix must be on `PATH`.
+
+Changing `PATH` only affects programs started afterwards. A terminal, editor or git GUI
+that was already open keeps the old one.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `evnx` is not recognized | The install folder is not on `PATH`, or the terminal predates the install | Section 7. Open a new terminal. `Get-Command evnx -All` |
+| `evnx --version` shows an old version | Two copies; the older one is first on `PATH` | `Get-Command evnx -All`, remove one, upgrade through the channel you kept |
+| `winget` cannot find `urwithajit9.evnx` or is behind | winget validates releases and can lag | Use Scoop, npm or the GitHub Release zip, or wait |
+| `Access is denied` or `file in use` on upgrade | Windows cannot replace a running program | Close every terminal and editor that runs evnx, then upgrade |
+| Defender or SmartScreen blocks evnx | The Windows binary is not code-signed yet | Verify the `.sha256` from the release, then allow it. See [Managing your evnx install](/guides/reference/managing-your-evnx-install) |
+| `Error: ./.env is UTF-16` | The file was saved by `>` in Windows PowerShell 5.1, or by an editor's "Unicode" option | Re-save as UTF-8: `Get-Content .env \| Set-Content -Encoding utf8 .env.utf8`, then replace `.env` |
+| A value has a `$` and comes out empty or short | PowerShell expanded it inside double quotes | Use single quotes |
+| `evnx run` cannot find a program | It runs the program directly, not through a shell, and `.cmd` programs may need one | Try `evnx run -- cmd /c <program> <args>`; this is untested here |
+| The commit hook says evnx is not on `PATH` | The program that ran `git commit` started before evnx was on `PATH` | Restart it, or commit from a fresh terminal |
+| The hook never runs | No `sh` for git, or the hook is not in the hooks folder git uses (`core.hooksPath`) | `evnx scan hook status`; see section 4 |
+| `.env` is readable by another account | You created it outside evnx, so no ACL was applied | `icacls .env` to inspect; see section 6 |
+| The child process is still running after you closed the terminal | `evnx run` on Windows has no job object | Stop it from Task Manager or `Stop-Process` |
+
+---
+
+## Sources
+
+Official pages only.
+
+- winget: [`winget install`](https://learn.microsoft.com/en-us/windows/package-manager/winget/install)
+- Scoop: [README](https://github.com/ScoopInstaller/Scoop)
+- npm: [folders, global prefix on Windows](https://docs.npmjs.com/cli/v10/configuring-npm/folders)
+- pipx: [installation](https://pipx.pypa.io/stable/installation/)
+- uv: [tools concepts](https://docs.astral.sh/uv/concepts/tools/) and [using tools](https://docs.astral.sh/uv/guides/tools/)
+- PowerShell: [environment variables](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables), [quoting rules](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_quoting_rules), [character encoding](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_character_encoding)
+- Git: [githooks](https://git-scm.com/docs/githooks), [gitattributes](https://git-scm.com/docs/gitattributes)
+- Git for Windows: [home page](https://gitforwindows.org/)
+- evnx: the `evnx run`, `evnx parse` and `evnx scan hook` help text, the runs shown above, and the 0.16.0 source and `CHANGELOG.md` shipped in the PyPI source distribution
+- evnx on PyPI: [evnx](https://pypi.org/project/evnx/) and npm: [@evnx/cli](https://www.npmjs.com/package/@evnx/cli), for the package contents
+
+Next: [Installing evnx](/guides/getting-started/installation),
+[Quick Start](/guides/getting-started/quick-start) and
+[evnx and other env tools](/guides/reference/evnx-and-other-tools).

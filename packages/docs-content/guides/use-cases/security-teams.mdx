@@ -1,0 +1,515 @@
+---
+title: "evnx for security reviewers"
+section: use-cases
+order: 24
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "What evnx scan finds and how, GitHub code scanning with SARIF, adopting it on an existing repo with a baseline, a policy developers cannot lower, history audits, exit codes as a CI contract, and the limits."
+difficulty: intermediate
+timeToComplete: "30 minutes"
+tags: ["security", "scan", "sarif", "baseline", "policy", "ci", "audit"]
+commands: ["doctor", "scan", "scan hook install", "scan rules list", "scan rules new", "scan rules test", "validate"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+  - use-cases/prevent-secret-leaks
+draft: false
+---
+
+This guide is for the person who has to decide whether evnx is fit for a repository,
+and then run it. It covers what the scanner finds, how to wire it into GitHub, how to
+adopt it on a repo that already has findings, and what it will not do. Every output is
+from a real run of evnx 0.16.0 on a small git repository with fake secrets built at
+run time.
+
+| Question | Where |
+|---|---|
+| What does it detect, and how sure is it? | Section 1 |
+| How do findings reach GitHub? | Section 2 |
+| How do we adopt it on a repo with existing findings? | Section 3 |
+| Can a developer weaken the rules? | Section 4 |
+| What about secrets already in history? | Section 5 |
+| Can we add our own formats? | Section 6 |
+| What is the exit-code contract? | Section 8 |
+| What does it not do? | Section 9 |
+
+---
+
+## 1 · What a scan finds
+
+The test repository has an AWS key in `config.py`, a Slack token in `notes.txt`, and
+a staged `.env.prod` with a password:
+
+```bash
+evnx scan
+```
+
+```text
+  ✗  Sensitive config key: DB_PASSWORD           high, medium confidence
+     ./.env.prod:1 (DB_PASSWORD)  <14 chars>
+     ·  flagged by variable name — the value was not checked
+
+  ✗  AWS Access Key                              critical
+     ./config.py:1  AKIA…0H
+     !  matches a live key format, not a placeholder
+     →  revoke at https://console.aws.amazon.com/iam
+
+  ✗  Slack Token                                 high
+     ./notes.txt:1  xoxb-…Bs
+     !  matches a live key format, not a placeholder
+     →  revoke at https://api.slack.com/apps
+
+  3 findings  ·  1 critical  ·  2 high
+```
+
+Values are never printed in full: a key shows its first and last characters, and a
+short secret shows only its length. The scan names the rule, the file and line, and
+where to revoke.
+
+How detection works, in brief: known key formats, variable names that say "secret",
+and high-entropy values. [How evnx scan works](/guides/reference/how-evnx-scan-works)
+has the detail.
+
+### Severity and confidence are different
+
+| Flag | Meaning | Typical use |
+|---|---|---|
+| `--severity LEVEL` | How bad it is if it is real: `critical`, `high`, `medium`, `low` | The usual blocking gate: `--severity high` |
+| `--confidence LEVEL` | How sure evnx is that it is a real credential: `high`, `medium`, `low` | Cut noise from name-only and entropy matches |
+
+Both must pass for a finding to be reported, counted and exited on. Example:
+
+```bash
+evnx scan --severity critical
+```
+
+```text
+  ✗  AWS Access Key                              critical
+     ./config.py:1  AKIA…0H
+…
+  1 finding  ·  1 critical
+  ·  severity floor critical
+```
+
+The run states its floor, so a reader of the log knows the Slack token was filtered,
+not absent. A short value under a secret name (for example `PASSWORD=admin`) is reported
+only with `--confidence low`.
+
+---
+
+## 2 · GitHub: SARIF and annotations
+
+Two formats are built for GitHub:
+
+| Format | Result in GitHub |
+|---|---|
+| `--format sarif` | A SARIF 2.1.0 document for the Security tab (code scanning) |
+| `--format github` | `::error` workflow annotations, inline on the pull request |
+
+```bash
+evnx scan --format github
+```
+
+```text
+::error file=./config.py,line=1,title=Secret detected (critical)::AWS Access Key detected. Rotate it at https://console.aws.amazon.com/iam
+::error file=./notes.txt,line=1,title=Secret detected (high)::Slack Token detected. Rotate it at https://api.slack.com/apps
+```
+
+A trimmed SARIF result:
+
+```json
+{
+  "ruleId": "aws-access-key",
+  "level": "error",
+  "message": { "text": "AWS Access Key detected" },
+  "locations": [{ "physicalLocation": {
+    "artifactLocation": { "uri": "./config.py" },
+    "region": { "startLine": 1 } } }],
+  "partialFingerprints": { "evnxSecretV1": "./config.py::aws-access-key::#1" },
+  "properties": { "confidence": "high", "severity": "critical" }
+}
+```
+
+The SARIF holds the rule id, location, severity and confidence, and a fingerprint that
+is a path and rule, not the secret. The run also records its `effective_config` (severity
+floor, disabled rules, rules digest), so a reviewer can see what settings produced it.
+
+A workflow, using GitHub's own upload action. `evnx scan` exits 1 on findings, so
+`|| true` keeps the upload step reachable; gate the job in a separate step:
+
+```yaml
+name: scan
+on: [pull_request]
+jobs:
+  evnx:
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install evnx
+        run: curl -fsSL https://evnx.dev/install.sh | sh
+      - name: Scan to SARIF
+        run: evnx scan --no-config --format sarif > evnx.sarif || true
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: evnx.sarif
+      - name: Gate
+        run: evnx scan --no-config --severity high
+```
+
+Check the install line against [Installation](/guides/getting-started/installation) and
+pin a version you have reviewed. Uploading SARIF needs `security-events: write`, and
+[GitHub documents the rest](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github).
+
+`--no-config` ignores the repository's `.evnx.toml`. Use it for a gate: a pull request
+can edit `.evnx.toml` to lower the severity or disable a rule, and the gate should not
+read that. Section 4 shows the stronger control.
+
+---
+
+## 3 · Adopt it on a repo that already has findings
+
+A first scan of an old repo may show dozens of findings. Blocking on all of them stops
+everyone. A baseline accepts what is there today and fails on anything new.
+
+```bash
+evnx scan --update-baseline --reason fix-later
+```
+
+```text
+✓ wrote .evnx/baseline.json with 2 finding(s); they are reported as known from now on
+```
+
+The file holds a fingerprint, a rule and a file for each finding, and **never a value**.
+It is safe to commit:
+
+```json
+{
+  "schema_version": 1,
+  "findings": [
+    { "rule": "aws-access-key", "file": "config.py", "added": "2026-12-01", "reason": "fix-later" },
+    { "rule": "slack-token", "file": "notes.txt", "added": "2026-12-01", "reason": "fix-later" }
+  ]
+}
+```
+
+(`fingerprint` and `rules_digest` fields removed for space.) Now the scan passes:
+
+```text
+  ✓  No new secrets
+
+  4 files scanned
+  ·  2 known (baseline) (2 fix-later) — not counted; -v lists them
+  ·  baseline .evnx/baseline.json accepts 2 findings
+```
+
+Add a new key in a new file and it fails, exit 1, with only the new finding listed:
+
+```text
+  ✗  AWS Access Key                              critical
+     ./deploy.py:1  AKIA…G1
+…
+  1 finding  ·  1 critical
+  ·  2 known (baseline) (2 fix-later) — not counted; -v lists them
+```
+
+| `--reason` | Meaning |
+|---|---|
+| `used-in-tests` | A fixture or test value |
+| `false-positive` | Not a credential |
+| `fix-later` | Real, accepted for now. Rotate it and remove it |
+
+The summary counts known findings by reason, so a reviewer sees how much `fix-later`
+debt there is. For a single line, write `evnx:allow <rule> reason=used-in-tests` in the
+file. `--update-baseline` exits 0, so run it deliberately and review the diff to
+`.evnx/baseline.json` in the pull request that adds it.
+
+<Callout type="warning" title="A baseline hides real secrets from the gate">
+`fix-later` entries are real. The baseline stops the build failing; it does not make
+the key safe. Rotate them, then remove the entries.
+</Callout>
+
+---
+
+## 4 · A policy developers cannot lower
+
+`.evnx.toml` lives in the repository, so anyone who can change the repo can set
+`[scan] severity` or `disable` a rule. `--policy` closes that gap. It reads a TOML file
+after `.evnx.toml`, with three optional keys:
+
+| Key | Effect |
+|---|---|
+| `required_rules` | Detectors that may not be disabled |
+| `max_severity_floor` | The highest `--severity` or `[scan] severity` allowed |
+| `allow_disable` | `false`, or the only detectors a repository may disable |
+
+Keep the policy outside the code that developers can edit (for example in a shared CI
+template), and pass it with `--policy FILE` or the `EVNX_POLICY` variable:
+
+```toml
+# policy.toml
+required_rules = ["AWS Access Key"]
+max_severity_floor = "medium"
+allow_disable = false
+```
+
+With a repository `.evnx.toml` that tries to disable that rule:
+
+```toml
+[scan]
+severity = "critical"
+disable = ["AWS Access Key"]
+```
+
+```bash
+evnx scan --policy policy.toml
+```
+
+```text
+Error: policy ../policy.toml forbids scan.disable = ["AWS Access Key"] (required_rules lists `AWS Access Key`)
+
+No verdict: evnx did not run. This is not a clean result.
+```
+
+Exit code 2. The conflict stops the scan before any file is read, and names the key
+and the policy. `--no-config` plus `--policy` is the strictest gate: no repository
+settings, and a floor the policy sets. Add `--strict` to make an unknown key in
+`.evnx.toml` an error rather than a warning, so a misspelt `severty` cannot quietly
+change nothing.
+
+Rule files in `.evnx/rules/` and `evnx:allow` comments still apply under `--no-config`.
+They can add rules, and an `evnx:allow` comment silences only the line it sits on
+(`-v` lists them). Review those in pull requests.
+
+---
+
+## 5 · Audit history
+
+Deleting a file does not delete it from git. A bare `--history` scans every file
+version reachable from `HEAD`. After the `deploy.py` key was committed and then removed
+in a later commit:
+
+```bash
+evnx scan --history --full
+```
+
+```text
+  ✗  AWS Access Key                              critical
+     deploy.py@f39e5b9:1  AKIA…G1
+     !  matches a live key format, not a placeholder
+…
+  1 finding  ·  1 critical
+```
+
+The finding is reported against the oldest commit that has it: `path@commit:line`. The
+file is gone from the working tree, and the scan still found it. The fix is to rotate
+the key first, then rewrite history if you must.
+
+| Command | Reads |
+|---|---|
+| `evnx scan --history` | Commits since the last clean scan of this clone (kept in `.git/evnx/history.json`, never committed) |
+| `evnx scan --history --full` | All of history again |
+| `evnx scan --history origin/main..HEAD` | Any revision range |
+| `evnx scan --history all` | Every ref |
+
+For a one-off audit of a repo, use `--history --full`. A bare `--history` on the second
+run is much cheaper.
+
+### Stop it at the push
+
+```bash
+evnx scan hook install --pre-push
+```
+
+```text
+✓ .git/hooks/pre-push runs `evnx scan --history` on the commits of every push
+```
+
+When a push carries a key, it is blocked:
+
+```text
+  ✗  AWS Access Key                              critical
+     k.py@88ac6b6:1  AKIA…T1
+…
+  1. Take the keys out of deploy.py and k.py, then rewrite the local commits that hold them: …
+  2. Then push as usual: no remote has these commits, so no force push or git filter-repo is needed
+```
+
+The hook blocks when secrets are found, when the scan cannot run, and when evnx is not
+on `PATH`. An override needs a reason, and it is logged:
+
+```bash
+EVNX_SCAN_BYPASS="rotated, tracked in SEC-123" git push
+```
+
+```text
+evnx scan: push not scanned, bypassed with a reason: rotated, tracked in SEC-123
+  logged to .git/evnx/bypass.log
+```
+
+The log line holds the time, the committer email, the commits and the reason. It is a
+local file, so it is evidence for the person who pushed, not a central audit trail.
+`git push --no-verify` skips the hook without a log entry. A hook runs on the
+developer's machine, so enforce the rule in CI too. See
+[Scan history and block pushes](/guides/use-cases/scan-history-and-block-pushes).
+
+---
+
+## 6 · Your own rules and packs
+
+For an internal token format, add a rule file that the whole team shares:
+
+```bash
+evnx scan rules new acme-token
+```
+
+This writes `.evnx/rules/acme-token.toml`, to commit. Fill it in, with at least one
+`positive` value it must catch and one `near_miss` it must not:
+
+```toml
+version = 1
+
+[[rules]]
+id = "acme-token"
+name = "Acme Token"
+regex = 'ACME-[A-Z0-9]{32}'
+confidence = "high"
+severity = "high"
+positive = ["ACME-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"]
+near_miss = ["ACME-SHORT"]
+```
+
+```bash
+evnx scan rules test
+```
+
+```text
+! acme-token: no provider or category; `evnx scan rules list` shows it as uncategorised
+✓ 1 rule(s), 2 fixture value(s): all pass
+```
+
+`scan rules list` shows every rule a scan here would use, with its source. `scan rules
+add` installs a pack from a catalogue name, an https URL or a path, and `update` shows
+what changed and asks before replacing. For a one-off, `--pattern REGEX` adds an
+unnamed expression to one run. A rule can add detection; none can disable or replace
+one of evnx's built-in rules. See
+[Scan rules and packs](/guides/reference/scan-rules-and-packs).
+
+---
+
+## 7 · Hygiene: `doctor` and `validate`
+
+`evnx scan` looks for secrets. `evnx doctor` looks at the setup around them:
+
+| Check | What it reports |
+|---|---|
+| `.env` ignored by git and not tracked | An error if git would commit it |
+| File modes | Warns when others can read an env file (not 600) |
+| Docker | Whether `.dockerignore` keeps `.env` out of the image |
+| AI coding agents | Whether an agent configured in the project can read `.env` |
+
+```bash
+evnx doctor
+```
+
+```text
+  ✗  Validate .env file existence, security, and syntax
+     .env is not ignored: git would commit it (security risk)
+…
+  !  AI coding agents and .env
+     Claude Code can read .env: add to permissions.deny in .claude/settings.json:
+         "Read(./.env)", "Read(./.env.*)"
+       (an agent allowed to run shell commands can still read it)
+…
+  1 error  ·  3 warnings  ·  1 check passed
+```
+
+The agent check reads agent config in the project. If it finds none, it says it checked
+nothing, and notes that an agent set up outside the project can still read `.env`. A
+deny rule is not a sandbox, as the output says. See
+[AI coding agents](/guides/use-cases/ai-coding-agents).
+
+`evnx doctor --fix` repairs `.gitignore` and file modes only; it deletes nothing and
+edits no file's contents. `evnx doctor --all` adds `validate`, `sync --check` and
+`scan` to one report. `--strict` makes warnings fail.
+
+### The browser-prefix guard
+
+A `NEXT_PUBLIC_` or `VITE_` variable is shipped to the browser. `evnx validate` errors
+when a secret-shaped value sits under such a prefix:
+
+```text
+  ✗  NEXT_PUBLIC_STRIPE_SECRET holds a secret under NEXT_PUBLIC_, which Next.js ships in the browser bundle — anyone who loads the site can read it
+     ./.env
+     →  Rotate the value where it is issued, and read it on the server under a name without the public prefix
+```
+
+It exits 1. It tests the value's shape (a provider key, a private key, a password in
+a URL), so a weak value such as `fakefake123` is reported as weak, not as public.
+
+---
+
+## 8 · Exit codes are the CI contract
+
+| Code | Meaning |
+|---|---|
+| `0` | Ran, nothing to report |
+| `1` | Ran, and found something |
+| `2` | Could not run: bad usage, config, I/O, or a policy conflict |
+| `4` | Declined: a confirmation was needed with no terminal and no `--yes` (some commands) |
+| `141` | Output closed early (broken pipe) |
+
+Two rules matter for a gate:
+
+- **2 is not a pass.** A scan that could not run prints "No verdict". A bad path exits 2.
+- `--exit-zero` turns 1 into 0 and nothing else. A scan that could not run still exits 2. Use it to roll out in report-only mode, not as a permanent gate.
+
+For scripts that only branch on the code, `--exit-only` prints nothing:
+
+```bash
+evnx scan --exit-only; echo $?          # 1
+evnx scan --history --exit-zero; echo $?   # 0
+evnx scan /nonexistent; echo $?         # 2
+```
+
+`--format json` carries a `summary` object for `jq`. In a CI step, check for 2
+separately from 1, so a broken scan never reads as a clean one.
+
+---
+
+## 9 · What evnx does not do
+
+| Limit | What it means for you |
+|---|---|
+| It reads text, not systems | It does not check whether a found key is still live. Rotate by assumption |
+| It does not see what is not in the files | Secrets in a CI variable store, a chat, a ticket or a cloud console are out of scope |
+| Binary files are skipped | Except PKCS#12 keystores, found by content. Files over 1 MiB are skipped unless named (`--max-file-size`) |
+| Some formats are not caught | A value that matches no rule shape and has a bland name may pass. Add rules for your own formats. (A random `ghp_` string is *meant* to pass: from 0.16.0 evnx checks the checksum GitHub builds into classic tokens, so a value GitHub never issued is not reported. See [A fake ghp is not a leak](https://www.evnx.dev/blog/a-fake-ghp-is-not-a-leak).) |
+| History rewriting is yours | evnx reports and suggests `git filter-repo`; it rewrites nothing |
+| Hooks are local | `--no-verify` skips them. Enforce in CI as well |
+| Doctor's agent check is advice | It reads config. It cannot stop an agent that runs shell commands |
+| A baseline hides findings from the gate | It records them, and it does not fix them |
+| A missing `evnx` binary blocks the hook | By design: an unchecked push is blocked, not passed |
+
+evnx is one layer. It does not replace a secret manager, short-lived credentials,
+GitHub's own secret scanning and push protection, or key rotation.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Exit 2 and "No verdict" | The scan did not run: bad path, bad config, or a policy conflict. Read the error line; do not treat it as clean |
+| Gate passes but a developer disabled a rule | Add `--no-config` and `--policy` to the CI command |
+| Known findings keep growing | Someone ran `--update-baseline` without review. Diff `.evnx/baseline.json` in pull requests |
+| A finding in a test fixture | Mark it `evnx:allow <rule> reason=used-in-tests`, or `--exclude` the folder |
+| SARIF upload step skipped | The scan step exited 1. Add `|| true` on that step and gate in another step |
+| Pre-push says evnx is not on `PATH` | Install it where git runs, or push with `--no-verify` (and tell your reviewer) |
+| `--history` finds nothing new | A bare `--history` reads commits since the last clean scan. Use `--full` |
+
+## Sources
+
+- GitHub, [Uploading a SARIF file to GitHub](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github): `github/codeql-action/upload-sarif`, `security-events: write`

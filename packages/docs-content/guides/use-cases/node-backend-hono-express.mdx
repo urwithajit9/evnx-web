@@ -1,0 +1,448 @@
+---
+title: "Node backends: Hono and Express"
+section: use-cases
+order: 27
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "Set up evnx for a Hono or Express API: what init detects, reading the names your TypeScript actually uses, how node --env-file compares with evnx run, plus validation, hooks, CI and deploy."
+difficulty: beginner
+timeToComplete: "20 minutes"
+tags: ["node", "hono", "express", "typescript", "backend", "api"]
+commands: ["add custom", "convert", "doctor", "init", "migrate", "remove", "run", "scan", "scan hook install", "set", "sync", "validate"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+A Node API has no framework that loads `.env` for you. Next.js does it, Vite does it,
+Hono and Express do not. So the first question is not "which file", it is "who reads
+it". This guide answers that for Hono and Express, then adds the checks evnx gives you.
+
+Every evnx output below is from a real run of evnx 0.16.0 on small scratch projects,
+with Node.js 22. Secret values are generated at run time and not shown.
+
+| Step | The usual way | With evnx |
+|---|---|---|
+| Know which names the app needs | Read the code, then write `.env.example` | `evnx init --from-source` reads them from the code, with file and line |
+| Load `.env` | `node --env-file=.env`, or `dotenv` in code | Either, or `evnx run -- node ...` |
+| Catch a missing or placeholder value | The app starts, then fails on first request | `evnx validate` before it starts |
+| Keep a key out of git | Care | `evnx scan --staged` in a hook |
+| Deploy | Paste values into a dashboard | `evnx convert` and `evnx migrate` |
+
+---
+
+## 1 · Start the project
+
+`init` reads `package.json` and proposes what your dependencies imply. For a Hono API
+with `pg`:
+
+```console
+$ evnx init --dry-run
+  Detected
+  ✓  Hono                   hono                    package.json
+  ✓  PostgreSQL             pg                      package.json
+
+  8 variables from 2 components
+
+Dry run: nothing was written.
+  .env.example: would be created with 8 variables: DATABASE_URL, DB_HOST, DB_NAME, DB_PASSWORD, DB_PORT, DB_USER, NODE_ENV, PORT
+  .env: would be created (0600) with 8 variables
+  .gitignore: would add .env*, !.env*.example, !.env*.sample, !.env*.template
+  .evnx.toml: would be created with 8 variables in [vars]
+```
+
+For Express with `mongoose` and `jsonwebtoken`:
+
+```console
+$ evnx init --dry-run
+  Detected
+  ✓  Express / Fastify      express                 package.json
+  ✓  MongoDB                mongoose                package.json
+
+  7 variables from 2 components
+
+Dry run: nothing was written.
+  .env.example: would be created with 7 variables: API_PREFIX, CORS_ORIGIN, JWT_SECRET, MONGODB_DB_NAME, MONGODB_URI, NODE_ENV, PORT
+```
+
+Notice what detection is: **a guess from dependency names.** It saw `express` and
+`mongoose`, but not `jsonwebtoken` or `dotenv`. In the Hono project it proposed
+`DB_HOST`, `DB_USER` and four more that the code never reads, because the code uses a
+single `DATABASE_URL`. Detection is a good start for an empty project. For a project
+with code, read the code.
+
+---
+
+## 2 · Read the names from your code
+
+`init --from-source` scans your source for the variables it reads. This is the Hono entry
+file:
+
+```ts
+// src/index.ts
+import { serve } from "@hono/node-server";
+import { Hono } from "hono";
+
+const app = new Hono();
+const { DATABASE_URL, JWT_SECRET } = process.env;
+const port = Number(process.env.PORT ?? 3000);
+const origin = process.env["CORS_ORIGIN"];
+const level = process.env.LOG_LEVEL || "info";
+```
+
+```console
+$ evnx init --from-source --dry-run
+  scanned 1 source file
+
+  5 variables read by the code
+     CORS_ORIGIN                  src/index.ts:7
+     DATABASE_URL                 src/index.ts:5
+     JWT_SECRET                   src/index.ts:5
+     LOG_LEVEL                    src/index.ts:8
+     PORT                         src/index.ts:6
+
+  0 already in .env.example  ·  5 new
+Dry run: nothing was written.
+  .env.example: would be created with 5 variables: CORS_ORIGIN, DATABASE_URL, JWT_SECRET, LOG_LEVEL, PORT
+```
+
+It found dot access, a destructuring and a bracket access with a string. Write it:
+
+```bash
+evnx init --from-source --yes
+```
+
+The new `.env.example` has comments and sensible placeholders for names it recognises
+(`JWT_SECRET`, `DATABASE_URL`) and an empty value for the one it does not (`LOG_LEVEL`):
+
+```bash
+# ── Security ──
+# Secret for signing JWT tokens (required)
+JWT_SECRET=your_jwt_secret_value
+
+# ── General ──
+# read at src/index.ts:8
+LOG_LEVEL=
+```
+
+### Run it on a project that already has a template
+
+When the template exists, `--from-source` compares both ways. Starting from the detected
+template and running it again:
+
+```console
+$ evnx init --from-source --dry-run
+  2 already in .env.example  ·  3 new  ·  6 unused
+     !  NODE_ENV is in .env.example but named nowhere in the source
+     !  DB_HOST is in .env.example but named nowhere in the source
+     …
+Dry run: nothing was written.
+  .env.example: would add 3 variables: CORS_ORIGIN, JWT_SECRET, LOG_LEVEL
+```
+
+It **only adds**. The `unused` lines are for you to read and delete by hand (or with
+`evnx remove NAME`).
+
+<Callout type="info" title="What it cannot see">
+The command's own help calls it a heuristic: a name read inside a library, or built at
+run time as in `process.env[key]`, is invisible. Check the list against your config
+module, especially if you validate env with a schema (for example with `zod`): the
+names are in the schema, and `--from-source` will find them only where the code reads
+`process.env.NAME`.
+</Callout>
+
+---
+
+## 3 · How Node loads `.env`
+
+Node has had a built-in loader since 20.6. From the
+[Node.js CLI docs](https://nodejs.org/api/cli.html):
+
+| Fact | Detail |
+|---|---|
+| `--env-file=file` | Loads variables from a file relative to the current directory into `process.env`. Added in v20.6.0 |
+| Not experimental | Since v24.10.0 and v22.21.0 |
+| A missing file | An error is thrown |
+| `--env-file-if-exists=file` | Same, but no error when the file is missing. Added in v22.9.0, not experimental since v24.10.0 and v22.21.0 |
+| Variable in both the environment and the file | The value from the **environment** takes precedence |
+| Several files | `--env-file=a --env-file=b`: later files override earlier ones |
+| Format | `#` starts a comment, matching quotes are removed, multi-line values are supported since v21.7.0 and v20.12.0 |
+
+So a start script can be:
+
+```json
+{
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch dist/index.js",
+    "start": "node dist/index.js"
+  }
+}
+```
+
+I ran it on Node.js 22.23. A missing file:
+
+```console
+$ node --env-file=.env.nope -p 1
+node: .env.nope: not found          # exit 9
+$ node --env-file-if-exists=.env.nope -p 1
+1                                   # exit 0
+```
+
+### `evnx run` or `node --env-file`?
+
+They do the same core job, so here is where they differ. I used one file with a comment,
+an `export` prefix, a quoted value with a space, an inline comment and a two-line value.
+Both printed the same result:
+
+```console
+$ node --env-file=.env show.js
+PORT="4000"
+GREETING="hello world"
+URL="http://x.test/a"
+MULTI="line1\nline2"
+
+$ evnx run -q -- node show.js
+PORT="4000"
+GREETING="hello world"
+URL="http://x.test/a"
+MULTI="line1\nline2"
+```
+
+The differences are in what surrounds the parsing:
+
+| | `node --env-file` | `evnx run --` |
+|---|---|---|
+| Needs | Node 20.6 or later | evnx on `PATH`, any runtime |
+| Works for | Node only | Any command: `node`, `tsx`, `pnpm`, `python`, `psql` |
+| Variable set in the shell **and** in the file | Shell wins | **File wins** by default; `--prefer env` makes the shell win |
+| Missing file | Error, or none with `--env-file-if-exists` | Exits 2: `.env.nope does not exist` |
+| A name like `NODE_OPTIONS` or `PATH` in the file | Applied. Node applies `NODE_OPTIONS` from the file | Refused, nothing runs, unless `--allow-unsafe-names` |
+| Pick a file by environment | `--env-file=.env.test` | `--env-name test` |
+| Pick which names | All of them | `--include` and `--exclude` globs |
+| Secrets in the child's output | Printed as is | Masked as `***` when output is not a terminal |
+| Checks before it starts | None | Run `evnx validate` first |
+
+The precedence row matters most. With `PORT=9` set in the shell and `PORT=4000` in
+`.env`:
+
+```console
+$ PORT=9 node --env-file=.env -p 'process.env.PORT'
+9
+$ PORT=9 evnx run -q -- node -p 'process.env.PORT'
+4000
+$ PORT=9 evnx run -q --prefer env -- node -p 'process.env.PORT'
+9
+```
+
+A host usually sets `PORT` itself. In CI and on a platform, use `--prefer env`, so the
+real environment wins, as it does for Node.
+
+The unsafe-name refusal is what you see when a file carries `NODE_OPTIONS`:
+
+```console
+$ evnx run -- node server.js
+Error: .env sets NODE_OPTIONS, which make a program load or run other code.
+  Anyone who can edit .env could use them to run code here.
+  Nothing was run. Exclude them with --exclude, or pass
+  --allow-unsafe-names if you meant to set them.
+```
+
+**A simple rule.** In production, set real environment variables and run `node` (or
+`node --env-file-if-exists=.env` if a file may exist). In development, either works. Use
+`evnx run` when you also run tools that are not Node (a migration CLI, `psql`), want
+`--include`, want masked output in logs, or want `--env-name` to switch between files.
+It does not replace a loader that is already in your code: if the app calls `dotenv`,
+`evnx run` simply puts the variables in the environment first. For how the other
+approaches compare, see
+[How .env reaches your tools](/guides/reference/how-env-reaches-your-tools).
+
+---
+
+## 4 · Validate before you start
+
+```console
+$ evnx validate
+  ✗  JWT_SECRET looks like a placeholder
+     ./.env
+  ✗  LOG_LEVEL looks like a placeholder
+     ./.env
+  2 errors
+Validation failed: 2 errors
+```
+
+Fill the placeholders and run it again:
+
+```bash
+evnx set JWT_SECRET            # asks without echo
+evnx set LOG_LEVEL=info
+evnx validate
+```
+
+```console
+✓ All required variables present
+✓ All checks passed
+```
+
+`validate` also checks formats by name: `DATABASE_URL` should be a URL, `PORT` a number
+from 1 to 65535. A script that should check first and then start:
+
+```json
+{
+  "scripts": {
+    "dev": "evnx validate && evnx run -- tsx watch src/index.ts"
+  }
+}
+```
+
+`&&` stops the start when `validate` exits 1.
+
+<Callout type="warning" title="An empty optional name is still an error">
+`LOG_LEVEL=` is marked `required = false` in the contract, because the code has a
+default. `validate` reports it anyway: `LOG_LEVEL looks like a placeholder`. Give it a
+value, or delete the line from `.env`. A name that is absent passes. This is a gap in
+0.16.0.
+</Callout>
+
+Express with schema validation (a `zod` parse at startup) is still worth keeping:
+`evnx validate` checks the **file** before the process starts, the schema checks the
+**environment** the process actually received, which includes what the host set.
+
+---
+
+## 5 · Git hooks
+
+```bash
+evnx scan hook install
+```
+
+That adds `evnx scan --staged` to `.git/hooks/pre-commit`. With the pre-commit framework
+or lefthook, in a project that already uses one:
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/urwithajit9/evnx
+    rev: v0.16.0
+    hooks:
+      - id: evnx-scan-installed
+```
+
+```yaml
+# lefthook.yml
+pre-commit:
+  commands:
+    evnx-scan:
+      run: pnpm exec evnx scan --staged
+```
+
+Add `pre-push` and the history scan with `evnx scan hook install --pre-push`. More in
+[Never commit a secret again](/guides/use-cases/prevent-secret-leaks).
+
+---
+
+## 6 · CI
+
+```yaml
+name: ci
+on: [pull_request]
+
+jobs:
+  env-checks:
+    runs-on: ubuntu-latest
+    container: ghcr.io/urwithajit9/evnx:0.16.0
+    steps:
+      - uses: actions/checkout@v5
+      - run: evnx scan --format github
+      - run: evnx sync --check --skip-without-env
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/test
+          JWT_SECRET: ci-only-value-not-a-real-secret
+```
+
+Tests get their values from the job's `env:`, so the test job needs no `.env` file and
+no evnx. The first job checks what evnx is good at: no secret in the commit, and the
+template still matches the contract. Exit codes are `0` clean, `1` findings, `2` could
+not run. More in [GitHub Actions](/guides/integrations/github-actions).
+
+A template-only check passes in CI because `--skip-without-env` allows a checkout with
+no `.env`:
+
+```console
+$ evnx sync --check --skip-without-env
+· .env not found: checking .env.example against the contract ([vars] in .evnx.toml)
+✓ .env.example declares every required variable (2)
+```
+
+---
+
+## 7 · Deploy
+
+A platform sets real environment variables, so the production start command is just
+`node dist/index.js`. Getting the values there:
+
+```bash
+evnx convert --to docker-compose --exclude JWT_SECRET
+evnx convert --to kubernetes
+evnx convert --to github
+evnx migrate --to aws-secrets-manager --secret-name prod/hono-api/config --print-only
+```
+
+```console
+$ evnx convert --to docker-compose --exclude JWT_SECRET
+environment:
+  - "CORS_ORIGIN=http://localhost:3000"
+  - "DATABASE_URL=postgresql://user:password@localhost:5432/dbname"
+  - "LOG_LEVEL=info"
+  - "PORT=3000"
+```
+
+`convert` formats are `json`, `yaml`, `shell`, `dotenv`, `aws-secrets`, `gcp-secrets`,
+`azure-keyvault`, `github`, `docker-compose`, `kubernetes`, `terraform`, `doppler`,
+`heroku` and `vercel`. `--exclude` and `--include` take name globs.
+
+`migrate` prints the destination's own commands and contacts nothing, except for
+`--to github`, which uploads. The AWS output is a script that writes your values to a
+temporary file and calls `aws secretsmanager create-secret`; the values appear in what it
+prints, so keep it out of logs. In a terminal, without `--print-only`, they show as
+`<hidden>`.
+
+<Callout type="warning" title="Do not ship .env in the image">
+Add `.env*` to `.dockerignore` (`evnx doctor` checks for it when it finds a Docker
+file), and pass values at run time. A container then reads them from the environment,
+which is where `node` and `Hono` look anyway.
+</Callout>
+
+For frontend apps that call this API, see
+[Frontend projects: Next.js and Vite](/guides/use-cases/frontend-nextjs-vite). For
+several apps in one repository, see
+[Monorepos](/guides/use-cases/monorepo-pnpm-turborepo).
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `process.env.X` is `undefined` in dev | Nothing loaded `.env`. Start with `node --env-file=.env ...` or `evnx run -- ...` |
+| `node: .env: not found` | `--env-file` errors on a missing file. Use `--env-file-if-exists` |
+| `evnx run` ignores a value I set in the shell | The file wins by default. Use `--prefer env` |
+| `evnx run` stops with `.env sets NODE_OPTIONS` | Unsafe names are refused. Remove the line, `--exclude` it, or pass `--allow-unsafe-names` |
+| `init` proposed names my code never reads | Detection is by dependency. Use `evnx init --from-source` |
+| `--from-source` missed a name | It reads `process.env.X`, destructuring and `process.env["X"]`. A dynamic `process.env[key]` is invisible; add the name with `evnx add custom NAME` |
+| `validate` flags an optional empty name | Give it a value or delete the line from `.env` |
+| `--env-file` does nothing on an old Node | It needs Node 20.6 or later; `--env-file-if-exists` needs 22.9 |
+
+## Sources
+
+- Node.js, [Command-line API: `--env-file` and `--env-file-if-exists`](https://nodejs.org/api/cli.html): versions, precedence, missing files, multiple files, file format
