@@ -1,0 +1,537 @@
+---
+title: "Monorepos: pnpm workspaces and Turborepo"
+section: use-cases
+order: 25
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "One repository, several apps, each with its own env file. How evnx finds files and config in a pnpm workspace, how to run it per package or from the root, and what Turborepo does to environment variables."
+difficulty: intermediate
+timeToComplete: "30 minutes"
+tags: ["monorepo", "pnpm", "turborepo", "nextjs", "hono", "workspaces"]
+commands: ["config show", "doctor", "init", "run", "scan", "scan hook install", "set", "validate"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+This guide is for a repository with more than one app: a Next.js web app, a Hono API
+and a shared UI package, tied together by pnpm workspaces and built with Turborepo.
+Every evnx output below is from a real run of evnx 0.16.0 on a scratch repository with
+that layout. Values are fake.
+
+The short version: **evnx works on the current folder.** It does not know about
+workspaces. Treat each app as its own project, and run evnx where its `.env` lives.
+
+```text
+acme/
+├── .evnx.toml            optional, shared settings
+├── .gitignore            one set of rules for the whole repo
+├── pnpm-workspace.yaml
+├── turbo.json
+├── apps/
+│   ├── web/              Next.js: .env.example, .env, .evnx.toml
+│   └── api/              Hono:    .env.example, .env, .evnx.toml
+└── packages/
+    └── ui/               no env file
+```
+
+---
+
+## 1 · How evnx behaves in a workspace
+
+I ran every command below in the repository above. Here is what decides which files
+evnx reads.
+
+| Question | Answer |
+|---|---|
+| Which `.env` does it read? | The one in the **current folder**. It never walks up to find `.env` or `.env.example` |
+| Does it find `.evnx.toml` above the current folder? | Yes, inside a git repository: it walks up to the repository root, and the nearest file wins |
+| Are two `.evnx.toml` files merged? | No. A package with its own file ignores the root's settings |
+| Does it look above the git root? | No. A `.evnx.toml` outside the repository is not read |
+| Does it look up with no git repository? | No, not in the folders I tried |
+| Which commands take a folder? | `init`, `add`, `set`, `get`, `remove` and `doctor` take `-C, --dir`. `validate`, `sync`, `diff`, `run`, `convert`, `migrate` and `scan` do not |
+| Which commands take a file? | Most take `--env FILE`, and `validate`, `sync`, `diff`, `align` and `add` also take `--example FILE` |
+
+### Config lookup, checked
+
+From a source folder inside `apps/api`, the package's own `.evnx.toml` is found one
+level up:
+
+```console
+$ cd apps/api/src && evnx config show
+  config    ../.evnx.toml
+  Files read
+    project   ../.evnx.toml
+```
+
+From `packages/ui`, which has no `.evnx.toml`, the root file is used:
+
+```console
+$ cd packages/ui && evnx config show | grep severity
+  config    ../../.evnx.toml
+  scan.severity              high                  ../../.evnx.toml:2
+```
+
+From `apps/api`, which has its own file, the root setting is not there:
+
+```console
+$ cd apps/api && evnx config show | grep severity
+  config    .evnx.toml
+  scan.severity              low                   default
+```
+
+A `.evnx.toml` that sits above a git repository, or above a folder with no git at all,
+is not read.
+
+<Callout type="warning" title="The files are not found the same way">
+The config walks up, the env files do not. From `apps/api/src`, `evnx validate` finds
+the package's `.evnx.toml` but then looks for `./.env.example` in `src` and stops:
+
+```console
+$ cd apps/api/src && evnx validate
+  config    ../.evnx.toml
+Error: ./.env.example does not exist
+No verdict: a file evnx needed was not found. This is not a clean result.
+```
+
+Run evnx from the package folder, or name the files.
+</Callout>
+
+---
+
+## 2 · Set up each package
+
+Each app gets its own template, `.env` and contract. `init` detects the stack from the
+package's `package.json`:
+
+```console
+$ cd apps/web && evnx init --dry-run
+  Detected
+  ✓  Next.js                next                    package.json
+  ✓  Stripe                 stripe                  package.json
+  8 variables from 2 components
+
+$ cd apps/api && evnx init --dry-run
+  Detected
+  ✓  Hono                   hono                    package.json
+  ✓  PostgreSQL             pg                      package.json
+  8 variables from 2 components
+```
+
+Run from the repository root, `init` finds nothing to detect (the root `package.json`
+holds only `turbo`) and wants a menu, so it stops in a script:
+
+```console
+$ evnx init --dry-run
+Error: there is no terminal to show the menu on.
+… (exit 4)
+```
+
+Write the files for each package:
+
+```bash
+cd apps/web && evnx init --detect --yes
+cd ../api   && evnx init --detect --yes
+```
+
+You get `.env.example`, a private `.env` and `.evnx.toml` in each package. From the
+repository root you can do the same with `-C`:
+
+```bash
+evnx init -C apps/api --detect --yes
+```
+
+### Where `init` records the contract
+
+`init` writes the `[vars]` contract into a `.evnx.toml`. Which one depends on what
+exists:
+
+| Situation | Result |
+|---|---|
+| No `.evnx.toml` anywhere above | A new one in the package |
+| A `.evnx.toml` at the repository root | The package's names are **added to the root file**, and no file is created in the package |
+| `--here` | A `.evnx.toml` in the package, even if the root has one |
+
+I saw the second case: with a root `.evnx.toml` holding only `[scan]`, running `init`
+in a new `apps/worker` added `[vars.NODE_ENV]` and `[vars.PORT]` to the root file. Two
+apps that share a name would share one `[vars]` entry. If each app needs its own
+contract, use `--here`:
+
+```console
+$ cd packages/ui2 && evnx init --here --yes -q
+$ ls -A
+.env  .env.example  .evnx.toml  .gitignore  package.json
+```
+
+Each package then has its own `.evnx.toml`, so the root file no longer applies to it.
+If you want shared settings (a scan severity, an exclude list) in every package, you
+must repeat them in each package's file.
+
+---
+
+## 3 · Running evnx: three ways
+
+### A · From inside the package
+
+```bash
+cd apps/api
+evnx validate
+evnx set --fill
+evnx run -- pnpm dev
+```
+
+This is the simplest and what the rest of the guides assume.
+
+### B · From the root, with `-C` or file flags
+
+```bash
+# commands that take --dir
+evnx set  -C apps/api PORT=4000 --yes
+evnx doctor -C apps/api
+
+# commands that do not
+evnx validate --env apps/api/.env --example apps/api/.env.example
+evnx run --env apps/api/.env -- node apps/api/src/index.js
+```
+
+`-C` behaves like `cd`: `set -C apps/api` used `apps/api/.evnx.toml`, so a
+`[defaults] env_name` set there applied. With `--env`, validate reports paths from the
+root:
+
+```console
+$ evnx validate --env apps/web/.env --example apps/web/.env.example
+  files     apps/web/.env ↔ apps/web/.env.example  (--env; template from --example)
+  ✗  STRIPE_SECRET_KEY looks like a placeholder
+     ./apps/web/.env
+     →  Get from Stripe Dashboard
+```
+
+<Callout type="info" title="Which config does `--env` use?">
+`validate --env apps/web/.env` runs from the root, so it reads the **root** config (or
+none), not `apps/web/.evnx.toml`. Use `cd` or a task runner when the per-package
+contract matters.
+</Callout>
+
+### C · Every package at once with pnpm
+
+```bash
+pnpm --filter './apps/*' --no-bail exec evnx validate
+```
+
+`pnpm exec` runs the command in each package's own folder, so each one reads its own
+`.env` and `.evnx.toml`. Two flags matter:
+
+- `--filter './apps/*'` limits the run to the apps. A package with no env file, such as
+  `packages/ui`, would otherwise fail with exit 2 (`./.env.example does not exist`).
+- `--no-bail` keeps going after a failure. pnpm's default stops the run, and the
+  [pnpm docs](https://pnpm.io/cli/recursive) say `--no-bail` lets independent tasks
+  keep running while the command still exits non-zero.
+
+```console
+$ pnpm --filter './apps/*' --no-bail exec evnx validate -q
+  ✗  NEXT_PUBLIC_API_URL looks like a placeholder
+  …
+  6 errors
+Validation failed: 6 errors
+  ✗  DB_NAME looks like a placeholder
+  …
+  3 errors
+Validation failed: 3 errors
+ ERR_PNPM_RECURSIVE_FAIL
+Summary: 2 fails, 1 passes
+```
+
+The package that passes (`apps/worker`) prints nothing with `-q`. The output of each
+package is not labelled, so read the paths (`./.env`) and the names, or run one at a
+time when you debug.
+
+---
+
+## 4 · One `.gitignore` for the repository
+
+`evnx init` writes a `.gitignore` into every package it sets up, each with the same four
+lines. In a monorepo one file at the root is easier to keep:
+
+```gitignore
+# .gitignore at the repository root
+.env*
+!.env*.example
+!.env*.sample
+!.env*.template
+.turbo
+node_modules
+```
+
+Git applies a root `.gitignore` to every folder below it:
+
+```console
+$ git check-ignore -v apps/api/.env apps/web/.env.example
+.gitignore:1:.env*	apps/api/.env
+```
+
+`apps/web/.env.example` is not listed, so git tracks it. `evnx doctor` run in
+`apps/api` with only the root file passes its git-ignore and permission checks.
+
+<Callout type="info" title="init writes the package .gitignore anyway">
+`init` and `init --from-source` add their four lines to the package's `.gitignore`
+whether or not the root already covers them. Delete the package copies if you keep one
+root file; it is harmless to leave them.
+</Callout>
+
+---
+
+## 5 · Scan from the root
+
+`scan` has no `--dir`, takes paths, and defaults to the current folder. From the root it
+covers every package in one run:
+
+```console
+$ evnx scan
+  scanning ./.evnx.toml, ./apps/api/.evnx.toml, … and 15 other files · git-ignored (summarised only): ./apps/api/.env, ./apps/web/.env, …
+
+  ✗  Stripe Secret Key (LIVE)                    critical
+     ./packages/ui/src/oops.ts:1  sk_live_…ae
+     →  revoke at https://dashboard.stripe.com/apikeys
+
+  1 finding  ·  1 critical
+  ·  git ignores ./apps/api/.env — 1 finding there is not counted, because it is not committed
+```
+
+The planted key in `packages/ui` is found, and the filled-in `.env` in `apps/api` is
+summarised and not counted, because git ignores it. One package only:
+
+```bash
+evnx scan apps/api
+```
+
+`scan` skips `node_modules`, `dist`, `build`, `.next`, `.turbo` and similar folders
+below the folder you scan, so build output does not slow it down.
+
+Settings that matter for a monorepo go in the root `.evnx.toml` under `[scan]`, but only
+packages without their own file read them (section 1). For a hook or CI gate, run `scan`
+from the root so one config applies.
+
+```bash
+evnx scan hook install          # run once at the repository root
+evnx scan --staged              # what the hook runs
+```
+
+I ran `scan hook install` from inside `apps/api`; it wrote the hook to the root
+`.git/hooks/pre-commit`, which is the only place git has one.
+
+---
+
+## 6 · Turborepo
+
+Turborepo runs tasks from `turbo.json` in each package and caches the result. It also
+filters the **environment variables** a task sees, which is where evnx and Turborepo
+meet.
+
+### What Turborepo does with env
+
+From the [Turborepo docs](https://turborepo.dev/docs/crafting-your-repository/using-environment-variables):
+
+| Fact | Where |
+|---|---|
+| Strict mode is the default: it filters variables to only those in the `env` and `globalEnv` keys of `turbo.json` | Environment modes |
+| `--env-mode=loose` turns the filter off for one run | Environment modes |
+| `passThroughEnv` and `globalPassThroughEnv` make a variable available to the task without adding it to the cache hash | Passthrough variables |
+| Turborepo does not load `.env` files into a task's runtime. Your framework or a tool like dotenv does that | Handling `.env` files |
+| To miss the cache when a `.env` value changes, add the file to `inputs` or `globalDependencies` | Handling `.env` files |
+
+The [configuration reference](https://turborepo.dev/docs/reference/configuration) has
+the same keys.
+
+### What I saw
+
+I ran `evnx run --env file -- turbo run show`, where `show` prints three variables, and
+`turbo.json` lists only `DATABASE_URL`:
+
+```console
+$ evnx run --env demo.env -- turbo run show --filter=api
+DATABASE_URL=postgres://localhost/acme PORT=undefined CI_TOKEN=undefined
+```
+
+`evnx run` put all three into turbo's environment, and Strict mode let one through to
+the task. Adding `--env-mode=loose` lets all three through:
+
+```console
+$ evnx run --env demo.env -- turbo run show --filter=api --env-mode=loose
+DATABASE_URL=postgres://localhost/acme PORT=4000 CI_TOKEN=abc
+```
+
+And `"passThroughEnv": ["PORT"]` lets `PORT` through while `CI_TOKEN` stays out:
+
+```console
+DATABASE_URL=postgres://localhost/acme PORT=4000 CI_TOKEN=undefined
+```
+
+So **wrapping turbo with `evnx run` only works for the names you declare** in
+`turbo.json`. That is the point of Strict mode, but it surprises people.
+
+### Pattern 1: evnx inside the task (recommended)
+
+Put `evnx run` in the package script. It runs inside the task, after Turborepo filtered
+the environment, so it adds the package's own `.env` to that task alone:
+
+```json
+{
+  "name": "api",
+  "scripts": {
+    "dev": "evnx run -- tsx watch src/index.ts",
+    "env:check": "evnx validate"
+  }
+}
+```
+
+```console
+$ turbo run show2 --filter=api
+> evnx run -q -- node -e "console.log('PORT='+process.env.PORT)"
+PORT=3000
+```
+
+No `env` entry was needed in `turbo.json` for `PORT`, because Turborepo never saw it.
+`evnx run` reads `.env` from the package folder, since turbo runs each script in its
+package.
+
+The cost: Turborepo does not know the values. If a value changes the output of a
+cached task, you must tell it, by adding the file to `inputs`:
+
+```json
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env"],
+      "outputs": [".next/**", "dist/**"]
+    }
+  }
+}
+```
+
+I checked this: with `".env"` in `inputs`, editing `PORT` in `apps/api/.env` changed the
+task hash and caused a cache miss. An unchanged rerun was a cache hit. A git-ignored
+`.env` is still hashed this way.
+
+<Callout type="warning" title="Do not cache a task that holds a secret in its output">
+Turborepo caches a task's logs and declared outputs. If a task prints or writes a
+secret, the cache keeps a copy. Keep secrets out of build output and logs, and set
+`"cache": false` for a task that must not be stored.
+</Callout>
+
+### Pattern 2: list names in turbo.json
+
+If you would rather let Turborepo manage it, list each name a task needs under `env`
+(part of the hash) or `passThroughEnv` (not hashed), and keep values in the shell or
+CI. Then `evnx run -- turbo run build` works, and Turborepo knows about the variables.
+It is more typing, and evnx's `[vars]` contract and `turbo.json` can disagree: nothing
+compares them.
+
+### A check task
+
+Add a task that validates each app, and run it from the root:
+
+```json
+{
+  "tasks": {
+    "env:check": { "cache": false }
+  }
+}
+```
+
+```console
+$ turbo run env:check --continue
+ • Packages in scope: @acme/ui, api, ui2, web, worker
+ • Running env:check in 5 packages
+api:env:check: > evnx validate
+web:env:check: > evnx validate
+api:env:check:   ✗  DB_NAME looks like a placeholder
+…
+```
+
+Only packages with an `env:check` script run it. `--continue` runs every package even
+after one fails. The exit code is non-zero if any package failed. The output of
+parallel packages is interleaved and prefixed with the package name; add
+`--log-order=grouped` (or `--concurrency=1`) for readable logs.
+
+`"cache": false` matters: a cached `evnx validate` would be replayed from the log
+without looking at the current `.env`.
+
+<Callout type="info" title="Install evnx at the root">
+`pnpm add -Dw @evnx/cli` puts evnx in the root `node_modules/.bin`. I checked that
+`pnpm exec evnx --version` and `pnpm run env:check` both find it from inside
+`apps/api`, with no global evnx on `PATH`. The version is pinned in the lockfile.
+</Callout>
+
+---
+
+## 7 · CI
+
+One job at the root, with the package checks in sequence:
+
+```yaml
+name: ci
+on: [pull_request]
+
+jobs:
+  env-checks:
+    runs-on: ubuntu-latest
+    container: ghcr.io/urwithajit9/evnx:0.16.0
+    steps:
+      - uses: actions/checkout@v5
+      - run: evnx scan --format github
+      - run: |
+          for d in apps/web apps/api; do
+            (cd "$d" && evnx sync --check --skip-without-env) || exit 1
+          done
+```
+
+`scan` runs once for the whole repository. The per-package check is a shell loop, so it
+needs nothing but evnx. In a job that already has pnpm, use
+`pnpm --filter './apps/*' --no-bail exec evnx sync --check --skip-without-env`
+instead. `--skip-without-env` makes `sync` pass in CI where no `.env` exists.
+
+---
+
+## What does not work
+
+| Limit | What to do |
+|---|---|
+| evnx has no workspace mode. It does not list packages or loop over them | Use `pnpm --filter ... exec`, a shell loop or a turbo task |
+| `.env` and `.env.example` are only read from the current folder | `cd`, `-C`, or `--env` and `--example` |
+| `validate`, `sync`, `diff`, `run`, `convert`, `migrate` and `scan` have no `--dir` | `cd` first, or use `pnpm exec` |
+| A root `.evnx.toml` is not merged with a package's file | Repeat shared settings in each package file |
+| `init` from a subfolder writes names into the root `.evnx.toml` if one exists | Use `init --here` |
+| `validate --env` run from the root uses the root config | `cd` into the package |
+| A variable shared by two apps needs a copy in each `.env` | Keep each package complete, or share through the platform (secret manager) |
+| Output from `pnpm exec` over many packages is not labelled | Run one package at a time to debug |
+| Turborepo does not know values loaded by `evnx run` inside a task | Add `.env` to `inputs`, as in section 6 |
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `Error: ./.env.example does not exist` from the root | evnx reads the current folder. `cd` into the app, or pass `--env` and `--example` |
+| The same error for `packages/ui` in `pnpm -r exec` | That package has no env file. Use `--filter './apps/*'` |
+| `pnpm exec` stops after the first failing package | Add `--no-bail` |
+| A task cannot see a variable after `evnx run -- turbo run build` | Strict mode filtered it. Add it to `env` or `passThroughEnv`, run evnx inside the script, or try `--env-mode=loose` |
+| `scan` finds a key in `packages/ui` | It is in a file git would commit. Move it to a git-ignored `.env`, then revoke it |
+| Root `[scan]` settings ignored in `apps/api` | `apps/api` has its own `.evnx.toml`. Put the setting there too |
+| A cached build ignores a changed `.env` | Add `.env` to the task's `inputs` |
+
+## Sources
+
+- pnpm, [Workspaces](https://pnpm.io/workspaces): `pnpm-workspace.yaml` and the package globs
+- pnpm, [pnpm exec](https://pnpm.io/cli/exec): `-r`, running in each project, `node_modules/.bin` on `PATH`
+- pnpm, [pnpm recursive](https://pnpm.io/cli/recursive): `--no-bail`
+- pnpm, [Filtering](https://pnpm.io/filtering): directory globs such as `./packages/**`
+- Turborepo, [Using environment variables](https://turborepo.dev/docs/crafting-your-repository/using-environment-variables): Strict and Loose mode, passthrough variables, `.env` files and `inputs`
+- Turborepo, [Configuration reference](https://turborepo.dev/docs/reference/configuration): `env`, `globalEnv`, `passThroughEnv`, `globalPassThroughEnv`, `globalDependencies`, `envMode`
+
+Related: [Frontend projects: Next.js and Vite](/guides/use-cases/frontend-nextjs-vite),
+[Python backends](/guides/use-cases/python-backend-fastapi-django) and
+[How .env reaches your tools](/guides/reference/how-env-reaches-your-tools).

@@ -1,0 +1,327 @@
+---
+title: "Containers: Docker, Compose and Kubernetes"
+section: use-cases
+order: 23
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "Keep .env files out of images, pass values at runtime, generate Compose and Kubernetes config with evnx convert, and know what not to commit."
+difficulty: intermediate
+timeToComplete: "20 minutes"
+tags: ["docker", "docker-compose", "kubernetes", "containers", "convert", "secrets"]
+commands: ["convert", "doctor", "migrate", "run", "scan"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+A container image is easy to copy and hard to recall. If a `.env` file gets baked into
+a layer, every person who can pull the image can read it. This guide keeps secrets out
+of images, passes them at runtime, and uses `evnx convert` to write Compose and
+Kubernetes config from the `.env` you already have. Every evnx output is from a real
+run of evnx 0.16.0; values are fake.
+
+| Task | The usual way | With evnx |
+|---|---|---|
+| Keep `.env` out of the image | Remember to write `.dockerignore` | `evnx doctor` warns, `evnx doctor --fix` writes it |
+| Give Compose its variables | Copy each line into `compose.yaml` | `evnx convert --to docker-compose` |
+| Make a Kubernetes Secret | Hand-write YAML, base64 each value | `evnx convert --to kubernetes --name …` |
+| Split secrets from plain config | Sort the variables by eye | `--kind split` |
+| Let a local value win in a container | Edit the file | `evnx run --prefer env` |
+
+---
+
+## 1 · Keep `.env*` out of the image
+
+A Dockerfile with `COPY . .` copies everything in the build context, `.env` included.
+The `.dockerignore` file is what stops that. Docker says files it excludes [cannot be
+copied into the image with `ADD`, `COPY` or bind mounts](https://docs.docker.com/build/concepts/context/#dockerignore-files).
+
+Start with a project that has a Dockerfile and no `.dockerignore`:
+
+```bash
+evnx doctor
+```
+
+```text
+  !  Check for Docker configuration files
+     Dockerfile with no .dockerignore: a `COPY . .` copies .env into the image
+     → evnx doctor --fix adds .env* to .dockerignore
+
+  !  Check file permissions for sensitive files
+     .env: permissions 644 (recommended: 600)
+…
+  3 warnings  ·  2 checks passed
+```
+
+Doctor warns and exits 0. Add `--strict` in CI to make warnings fail. Now repair it:
+
+```bash
+evnx doctor --fix
+```
+
+```text
+✓ Fixed: .dockerignore: added .env*, !.env*.example, !.env*.sample, !.env*.template
+  ✓  Check for Docker configuration files
+
+✓ Fixed: .env mode 644 → 600
+  ✓  Check file permissions for sensitive files
+…
+  1 warning  ·  4 checks passed
+```
+
+The new `.dockerignore`:
+
+```text
+# ── evnx generated ─────────────────────────────────────────
+# Written by evnx. These files may contain secrets — do not commit.
+.env*
+!.env*.example
+!.env*.sample
+!.env*.template
+```
+
+The one warning left is about `.env.example` not being tracked in git. That is not a
+container problem. `--fix` changes only `.gitignore`, `.dockerignore` and file modes. It
+deletes nothing and edits no file's contents.
+
+<Callout type="warning" title="An ignored file can still leak">
+`.dockerignore` only controls the build context. A secret passed as `ARG` or `ENV` in
+the Dockerfile is stored in the image history. Docker's own advice is
+"Don't use `--build-arg` for secrets"; use a [build secret](https://docs.docker.com/build/building/secrets/) instead.
+</Callout>
+
+---
+
+## 2 · Runtime values, not baked values
+
+| | Baked into the image | Passed at runtime |
+|---|---|---|
+| Where the value lives | In a layer, forever | In the container's environment |
+| Who can read it | Anyone who can pull the image | Anyone who can inspect the running container |
+| Change a value | Rebuild and redeploy | Restart with new values |
+| One image for dev and prod | No | Yes |
+
+Build one image with no secrets in it. Give each environment its values when the
+container starts.
+
+For plain Docker, `docker run --env-file .env` does that. Inside the container,
+`evnx run` can load a file that was mounted at runtime and start your process:
+
+```dockerfile
+CMD ["evnx", "run", "--env", "/run/config/.env", "--", "node", "server.js"]
+```
+
+A value you set in the environment wins over the file when you add `--prefer env`:
+
+```bash
+evnx run --prefer env -- sh -c 'echo $PORT $LOG_LEVEL'
+PORT=9000 evnx run --prefer env -- sh -c 'echo $PORT $LOG_LEVEL'
+```
+
+```text
+8080 info
+9000 info
+```
+
+On the first run `PORT` comes from the file. On the second, `PORT=9000` was already set,
+so evnx kept it and printed `kept from your environment: PORT` on stderr. It names the
+variable, never the value. Without `--prefer env`, the file replaces what the
+environment holds.
+
+<Callout type="info" title="evnx must be in the image">
+`evnx run` needs the binary inside the container. If you would rather not add it, let
+Docker, Compose or Kubernetes inject the variables and skip `evnx run` there.
+</Callout>
+
+---
+
+## 3 · Docker Compose
+
+```bash
+evnx convert --to docker-compose
+```
+
+```yaml
+environment:
+  - "APP_NAME=shop"
+  - "PORT=8080"
+  - "LOG_LEVEL=info"
+  - "DATABASE_URL=postgres://shop:s3cretpw@db:5432/shop"
+  - "API_SECRET=abc123fakefakefake"
+```
+
+This is a block to paste under a service. It holds **every** value as plain text, so do
+not commit the file it lands in if it has secrets. Two options:
+
+- Keep `.env` out of git and let Compose read it with the [`env_file` attribute](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/): `env_file: .env` in the service.
+- Convert only the public part: `evnx convert --to docker-compose --only public`.
+
+`--only secrets` and `--only public` split variables by name and by value. A name such
+as `*_PASSWORD` or `*_TOKEN` counts as a secret, and so does a value such as a provider
+key or a URL with a password.
+
+Writing to a file asks to add it to `.gitignore`. Use `-o FILE`; pass `--gitignore` to
+say yes without a prompt, and `--force` to replace an existing file.
+
+---
+
+## 4 · Kubernetes
+
+`--name` is required. `--namespace` is optional. The default kind is a Secret:
+
+```bash
+evnx convert --to kubernetes --name shop-env --namespace prod
+```
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: shop-env
+  namespace: prod
+type: Opaque
+stringData:
+  APP_NAME: "shop"
+  PORT: "8080"
+  LOG_LEVEL: "info"
+  DATABASE_URL: "postgres://shop:s3cretpw@db:5432/shop"
+  API_SECRET: "abc123fakefakefake"
+```
+
+`stringData` holds plain values; Kubernetes encodes them when you apply. For a
+manifest that holds base64 under `data:`, add `--base64`:
+
+```bash
+evnx convert --to kubernetes --name shop-env --base64
+```
+
+```yaml
+type: Opaque
+data:
+  APP_NAME: "c2hvcA=="
+  PORT: "ODA4MA=="
+  API_SECRET: "YWJjMTIzZmFrZWZha2VmYWtl"
+…
+```
+
+Base64 is an encoding, not encryption. Anyone can reverse it.
+
+### `--kind`
+
+| Kind | Output | Use it for |
+|---|---|---|
+| `secret` (default) | One Secret with every variable | An app where everything is sensitive |
+| `configmap` | One ConfigMap, plain text | Config with no secrets |
+| `split` | A Secret and a ConfigMap named `<name>-config` | Most apps |
+
+```bash
+evnx convert --to kubernetes --name shop --namespace prod --kind split
+```
+
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: shop
+  namespace: prod
+type: Opaque
+stringData:
+  DATABASE_URL: "postgres://shop:s3cretpw@db:5432/shop"
+  API_SECRET: "abc123fakefakefake"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shop-config
+  namespace: prod
+data:
+  APP_NAME: "shop"
+  PORT: "8080"
+  LOG_LEVEL: "info"
+```
+
+`split` put `DATABASE_URL` in the Secret because its value has a password in it, not
+because of its name. Read the result before you apply it. Detection is by name and
+value shape, so a secret with a bland name and a bland value goes to the ConfigMap.
+
+<Callout type="warning" title="configmap writes everything in plain text">
+`--kind configmap` does not sort anything. In the run above, `DATABASE_URL` and
+`API_SECRET` went into the ConfigMap. Use it only on a file with no secrets, or filter
+first with `--exclude` or `--only public`.
+</Callout>
+
+### Do not commit Secret manifests
+
+A Secret manifest holds your values, in plain text or base64. Treat it like `.env`.
+
+| Do | Do not |
+|---|---|
+| Generate the manifest in CI or on your machine, apply it, delete it | Commit it |
+| Commit the `ConfigMap` half of a `split` | Commit the `Secret` half |
+| Run `evnx scan` on the repo | Assume base64 hides anything |
+
+If you want secrets in git or in sync with a cloud store, these are options. evnx does
+not install or manage them:
+
+- [Sealed Secrets](https://github.com/bitnami-labs/sealed-secrets) encrypts a Secret into a `SealedSecret` that only the cluster's controller can decrypt.
+- [External Secrets Operator](https://external-secrets.io/latest/) reads from a store such as AWS Secrets Manager or HashiCorp Vault and writes the Kubernetes Secret.
+
+Also check how your cluster stores Secrets. The Kubernetes
+[Secrets documentation](https://kubernetes.io/docs/concepts/configuration/secret/)
+covers encryption at rest and access control.
+
+---
+
+## 5 · Move to a secret manager
+
+If the cluster should read from a secret manager, send the values there instead of
+into YAML. `evnx migrate` prints the commands for eight destinations and contacts
+nothing; only `github` uploads. Always preview first:
+
+```bash
+evnx migrate --to aws-secrets-manager --secret-name shop/prod --dry-run
+```
+
+```text
+✓ Loaded 5 secrets from .env
+
+· AWS Secrets Manager migration
+
+Dry-run — would print commands for AWS Secrets Manager:
+  Secret name : shop/prod
+  Secrets     : 5
+
+  JSON preview (first 300 chars; values hidden):
+  {
+  "APP_NAME": "<hidden>",
+  …
+```
+
+`dry run — nothing was uploaded and nothing was written`. Without `--secret-name` the
+preview says so and a real run needs it. See
+[AWS secret migration](/guides/use-cases/use-case-aws-secret-migration) for the full
+walk-through, and the [convert reference](/guides/reference/convert-reference) for every
+format and flag.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `evnx convert --to kubernetes` fails | `--name` is required for Kubernetes |
+| Output file refused | It exists. Add `--force`. The input `.env` is never replaced |
+| Doctor still warns after `--fix` | Check the line. `.env.example not tracked` is a git warning, not a Docker one |
+| A secret ended up in the ConfigMap | Use `--kind split` and read the result, or `--exclude` the name |
+| Two names became one | A prefix or casing change merged them. Fix the names, or pass `--allow-collisions` to keep the last |
+| `evnx run` not found in the container | The binary is not in the image. Copy it in, or inject variables another way |
+
+## Sources
+
+- Docker, [Build context and .dockerignore](https://docs.docker.com/build/concepts/context/#dockerignore-files)
+- Docker, [Build secrets](https://docs.docker.com/build/building/secrets/)
+- Docker Compose, [Set environment variables](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/)
+- Kubernetes, [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)
+- [Sealed Secrets](https://github.com/bitnami-labs/sealed-secrets)
+- [External Secrets Operator](https://external-secrets.io/latest/)
