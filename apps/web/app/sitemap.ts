@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { TESTIMONIALS_ENABLED, canonicalUrl } from "@evnx/config";
 import { getPublishedSecurityNotices } from "@evnx/content";
 import { getAllBlogPosts } from "@/lib/content";
+import { personas } from "@/lib/personas";
 
 /**
  * The sitemap, generated from the content that exists.
@@ -26,6 +27,8 @@ const STATIC_PAGES: { path: string; priority: number; changeFrequency: Entry["ch
   { path: "/pricing", priority: 0.9, changeFrequency: "monthly" },
   { path: "/features", priority: 0.9, changeFrequency: "monthly" },
   { path: "/integrations", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/for", priority: 0.7, changeFrequency: "monthly" },
+  ...personas.map((p) => ({ path: `/for/${p.slug}`, priority: 0.6, changeFrequency: "monthly" as const })),
   { path: "/blog", priority: 0.8, changeFrequency: "weekly" },
   { path: "/install", priority: 0.8, changeFrequency: "monthly" },
   { path: "/changelog", priority: 0.7, changeFrequency: "weekly" },
