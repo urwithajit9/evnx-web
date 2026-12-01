@@ -1,0 +1,409 @@
+---
+title: "Frontend projects: Next.js and Vite with pnpm"
+section: use-cases
+order: 21
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "A full setup for React developers: pnpm, a per-project evnx, .env.local, the browser-prefix check, git hooks, CI and Vercel. What Next.js already does with env files, and what evnx adds."
+difficulty: beginner
+timeToComplete: "25 minutes"
+tags: ["nextjs", "vite", "react", "pnpm", "vercel", "frontend"]
+commands: ["add", "add custom", "convert", "doctor", "init", "migrate", "platform diff", "platform pull", "platform push", "run", "scan", "scan hook install", "set", "validate"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+This guide is for React developers on Next.js or Vite. It sets up a project the way
+most teams do today (pnpm, a scaffold, a git hook runner, CI, Vercel) and puts evnx at
+each step. Every evnx output is from a real run of evnx 0.16.0; values are fake.
+
+Next.js and Vite already **load** env files. evnx does the parts they do not: keep the
+template honest, check values before the app starts, stop a secret reaching git or the
+browser bundle, and move values to where the app deploys.
+
+| Step | The usual way | With evnx |
+|---|---|---|
+| Create env files | Copy `.env.example` by hand | `evnx init` writes the template, a private `.env.local`, `.gitignore` lines and the contract |
+| Add a variable | Edit two files and hope they match | `evnx add custom NAME` writes both; `evnx set NAME` asks for a secret without echo |
+| Catch a secret in `NEXT_PUBLIC_` | Code review, if someone notices | `evnx validate` flags it |
+| Keep secrets out of git | `.gitignore` and care | `evnx scan --staged` in a hook |
+| Deploy | Paste values into the Vercel dashboard | `evnx platform diff` and `evnx platform push` |
+
+---
+
+## 1 · The toolbox
+
+| Tool | Role | Notes |
+|---|---|---|
+| Node.js 26 or 24 | Runtime | 26 is the Active LTS line from October 2026; 24 is in maintenance |
+| pnpm 11 | Package manager | Needs Node.js 22 or later. `.npmrc` now holds registry and auth only; other settings go in `pnpm-workspace.yaml` |
+| create-next-app or Vite | Scaffold | Both start in TypeScript |
+| ESLint or Biome, Prettier | Lint and format | Keep whichever your starter set up |
+| evnx | Env files | This guide |
+| A hook runner | Checks before commit and push | evnx's own hook, lefthook, husky or pre-commit (section 7) |
+
+---
+
+## 2 · Add evnx to the project
+
+```bash
+pnpm create next-app@latest shop
+cd shop
+pnpm add -D @evnx/cli
+```
+
+`@evnx/cli` has no install scripts, so pnpm has nothing to ask approval for. A
+per-project install pins the version in the lockfile, so teammates and CI run the same
+evnx. Run it with `pnpm exec evnx`, or through scripts:
+
+```json
+{
+  "scripts": {
+    "env:check": "evnx validate && evnx sync --check",
+    "env:scan": "evnx scan --staged",
+    "env:align": "evnx align"
+  }
+}
+```
+
+Install evnx globally as well (`brew install evnx`, `npm i -g @evnx/cli`, `scoop install
+evnx`) if you want evnx's own git hook, which runs outside pnpm.
+
+---
+
+## 3 · How Next.js reads env files, and where evnx fits
+
+Next.js looks for each variable in this order and stops at the first match:
+
+1. `process.env`
+2. `.env.$(NODE_ENV).local`
+3. `.env.local` (not read when `NODE_ENV` is `test`)
+4. `.env.$(NODE_ENV)`
+5. `.env`
+
+Names that start with `NEXT_PUBLIC_` are **inlined into the JavaScript bundle** at
+`next build`. Anyone who loads the site can read them.
+
+A layout that works with evnx:
+
+| File | Committed | Holds |
+|---|---|---|
+| `.env.example` | Yes | Every name, with placeholders |
+| `.env.local` | No | Your local values |
+| `.env.test` | Yes, if nothing in it is secret | Test defaults |
+| `.env.production.example` | Yes, optional | Names only production needs |
+| `.evnx.toml` | Yes | evnx settings and the variable contract |
+
+Point evnx at `.env.local` once:
+
+```toml
+# .evnx.toml
+[defaults]
+env_name = "local"
+```
+
+Every command now pairs `.env.local` with `.env.example`:
+
+```console
+$ pnpm exec evnx validate
+  files     .env.local ↔ .env.example  (no .env.local.example, so the project template)
+```
+
+<Callout type="warning" title="evnx reads one file, not the Next.js stack">
+evnx works on one env file at a time and does not read `NODE_ENV`. If shared values
+live in `.env` and your own in `.env.local`, `evnx validate --env-name local` reports
+the shared names as missing, because it reads `.env.local` alone, and `evnx run`
+passes only what that one file holds. Keep each environment's file complete (one file
+per environment, each with its own `.example` template if it needs different names),
+and choose it with `--env-name`.
+</Callout>
+
+`--env-name production` pairs `.env.production` with `.env.production.example` when
+that template exists:
+
+```bash
+pnpm exec evnx init --env-name production --yes
+pnpm exec evnx validate --env-name production
+```
+
+---
+
+## 4 · First run: `evnx init`
+
+`init` reads `package.json` and suggests what your stack needs:
+
+```console
+$ pnpm exec evnx init --dry-run
+  Detected
+  ✓  Clerk                  @clerk/nextjs           package.json
+  ✓  Sentry                 @sentry/nextjs          package.json
+  ✓  Next.js                next                    package.json
+  ✓  Stripe                 stripe                  package.json
+  16 variables from 4 components
+Dry run: nothing was written.
+```
+
+Or read the names the code actually uses, with the file and line of each:
+
+```console
+$ pnpm exec evnx init --from-source --dry-run
+  scanned 2 source files
+  4 variables read by the code
+     DATABASE_URL                 lib/stripe.ts:4
+     NEXT_PUBLIC_API_URL          app/page.tsx:1
+     STRIPE_SECRET_KEY            lib/stripe.ts:2
+     STRIPE_WEBHOOK_SECRET        lib/stripe.ts:3
+```
+
+When it looks right, write it:
+
+```bash
+pnpm exec evnx init --from-source --yes
+```
+
+You get `.env.example` to commit, `.env.local` created private, `.gitignore` lines
+(`.env*`, then `!.env*.example`, `!.env*.sample`, `!.env*.template`) and `.evnx.toml`
+with a `[vars]` contract. Mark optional names `required = false` there.
+
+To name the stack yourself, use `evnx init --with nextjs,postgresql,clerk,stripe`, or a
+blueprint from `evnx add --list` such as `t3_modern` or `supabase_fullstack`.
+
+---
+
+## 5 · The daily loop
+
+### Add and fill variables
+
+```bash
+pnpm exec evnx add custom FEATURE_SEARCH=true
+pnpm exec evnx add service sentry
+pnpm exec evnx set STRIPE_SECRET_KEY
+pnpm exec evnx set --fill
+```
+
+`add custom` writes the template and `.env.local` together. `set` changes one value in
+place and asks for a secret without echo, so it never lands in shell history; `set
+--fill` asks for every value still empty or a placeholder.
+
+### The browser-prefix check
+
+`validate` flags a secret under a prefix the bundler ships to the browser:
+
+```console
+$ pnpm exec evnx validate
+  ✗  NEXT_PUBLIC_STRIPE_SECRET_KEY holds a secret under NEXT_PUBLIC_, which Next.js ships
+     in the browser bundle — anyone who loads the site can read it
+     →  Rotate the value where it is issued, and read it on the server under a name
+        without the public prefix
+```
+
+The same check knows Vite's `VITE_` and the `PUBLIC_` prefix of SvelteKit and Astro:
+
+```console
+  ✗  VITE_OPENAI_API_KEY holds a secret under VITE_, which Vite ships in the browser bundle — anyone who loads the site can read it
+```
+
+It fires for values that look like real keys. A short or obviously fake value is
+reported as a weak value instead, so fill real values before you rely on it.
+
+### Keep the template in step
+
+```bash
+pnpm exec evnx sync --check
+pnpm exec evnx sync
+pnpm exec evnx align
+```
+
+`sync` decides which names exist, `align` decides where they sit (same sections and
+order as the template, values untouched), and `validate` checks the values.
+
+### One health check
+
+```bash
+pnpm exec evnx doctor
+```
+
+`doctor` checks that env files are git-ignored and private, the template is tracked,
+`.dockerignore` keeps `.env*` out of images, and AI coding agents in the project are
+told not to read `.env*`. `evnx doctor --fix` repairs what it can.
+
+---
+
+## 6 · Tools that do not read `.env.local`
+
+Next.js and Vite load `.env.local`. A database migration CLI, a seed script run with
+`node` or `tsx`, or a test runner may not. Instead of copying values into `.env`, hand
+them over:
+
+```bash
+pnpm exec evnx run -- pnpm db:migrate
+pnpm exec evnx run --env-name test -- pnpm test
+```
+
+Values go into the child's environment, not its arguments. When output is piped, as in
+CI, secret values in it print as `***`. In CI, where real variables are already set,
+let them win over the file:
+
+```bash
+pnpm exec evnx run --prefer env -- pnpm db:migrate
+```
+
+[How .env reaches your tools](/guides/reference/how-env-reaches-your-tools) compares
+this with `dotenv`, `source` and other ways.
+
+---
+
+## 7 · Git hooks
+
+Pick one.
+
+**evnx's own hook.** Needs evnx on `PATH`:
+
+```console
+$ evnx scan hook install
+✓ .git/hooks/pre-commit runs `evnx scan --staged` before every commit
+```
+
+`evnx scan hook install --pre-push` scans commits before they are pushed too. If evnx is
+missing, the hook blocks the commit and says how to install it. Each developer runs it
+once per clone.
+
+**lefthook or husky**, which work with the per-project install:
+
+```yaml
+# lefthook.yml
+pre-commit:
+  commands:
+    evnx-scan:
+      run: pnpm exec evnx scan --staged
+pre-push:
+  commands:
+    evnx-sync:
+      run: pnpm exec evnx sync --check --skip-without-env
+```
+
+```bash
+# .husky/pre-commit
+pnpm exec evnx scan --staged
+```
+
+**pre-commit or prek**, if the repository also has Python tooling: see
+[Never commit a secret again](https://www.evnx.dev/blog/git-hooks-pre-commit-prek-evnx)
+and use `rev: v0.16.0`.
+
+Inside a git repository, `scan` fails only on files git would commit. A git-ignored
+`.env.local` is summarised, not failed.
+
+---
+
+## 8 · A teammate joins
+
+```bash
+git clone git@github.com:acme/shop.git
+cd shop
+pnpm install
+pnpm exec evnx init --yes
+pnpm exec evnx set --fill
+pnpm exec evnx validate
+pnpm dev
+```
+
+`init --yes` writes `.env.local` from the template and never overwrites an existing
+file. Where the real values come from is a team decision: a password manager, Vercel
+(section 10), or an evnx cloud vault.
+
+---
+
+## 9 · CI
+
+```yaml
+name: ci
+on: [pull_request]
+
+jobs:
+  env-checks:
+    runs-on: ubuntu-latest
+    container: ghcr.io/urwithajit9/evnx:0.16.0
+    steps:
+      - uses: actions/checkout@v5
+      - run: evnx scan --format github
+      - run: evnx sync --check --skip-without-env
+      - run: evnx validate --env-name test --strict
+      - run: evnx align --env-name test --check
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # set up Node.js and pnpm as your team does, then:
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec evnx run --env-name test --prefer env -- pnpm build
+```
+
+Exit codes are a contract: `0` clean, `1` findings, `2` could not run. `scan --format
+sarif` feeds GitHub code scanning instead of annotations. More in
+[GitHub Actions](/guides/integrations/github-actions).
+
+---
+
+## 10 · Deploy
+
+### Vercel
+
+```bash
+evnx platform diff --to vercel --target production
+evnx platform push --to vercel --target production --dry-run
+evnx platform push --to vercel --target production
+evnx platform pull --to vercel --target preview
+```
+
+`--target` is the Vercel environment (`development` by default); evnx pairs it with
+`.env.production`, `.env.preview` and so on, or `.env` when that file does not exist,
+and `--env FILE` picks another file. `platform` needs `VERCEL_TOKEN` (or
+`--token-file`) and a linked project. Write-only variables can never be read back from
+Vercel, so `diff` and `pull` cover readable values only.
+Details in [platform](/guides/commands/platform).
+
+### Other hosts
+
+```bash
+evnx convert --env-name production --to railway
+evnx migrate --env-name production --to github --repo acme/shop
+```
+
+`convert` writes a file; `migrate` talks to a provider.
+
+---
+
+## 11 · The Vite variant
+
+| Next.js | Vite |
+|---|---|
+| Public prefix `NEXT_PUBLIC_` | Public prefix `VITE_` (the check knows both) |
+| `process.env.NAME` | `import.meta.env.VITE_NAME` (`--from-source` reads both) |
+| `init` detects `next` | `init` detects `vite`, or use `--with vite` |
+
+A browser-only app has no safe place for a secret: every `VITE_` value is public. Keep
+secrets in an API (see [Python backends](/guides/use-cases/python-backend-fastapi-django))
+and put only public identifiers in the app.
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `validate` checks `.env`, not `.env.local` | Set `[defaults] env_name = "local"` in `.evnx.toml`, or pass `--env-name local` |
+| Names from `.env` reported missing | evnx reads one file. Keep `.env.local` complete, or move shared names into it |
+| The hook says evnx is not on `PATH` | It runs outside pnpm. Install evnx globally, or call `pnpm exec evnx scan --staged` from lefthook or husky |
+| A `NEXT_PUBLIC_` value is undefined in production | It is inlined at build time: set it where `next build` runs, then rebuild |
+| A migration CLI cannot see `DATABASE_URL` | It does not read `.env.local`. Use `evnx run --` before the command |
+| `--from-source` missed a name | It reads `process.env.X`, `process.env["X"]`, destructuring and `import.meta.env`. Add others with `evnx add custom NAME` |
+
+## Sources
+
+- Next.js, [Environment variables](https://nextjs.org/docs/app/guides/environment-variables): load order, `NEXT_PUBLIC_`, `.env.test`
+- pnpm, [11.0 release notes](https://pnpm.io/blog/releases/11.0): Node.js 22 or later, what `.npmrc` holds
+- Node.js, [release schedule](https://github.com/nodejs/release#release-schedule)
