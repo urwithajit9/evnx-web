@@ -1,0 +1,108 @@
+---
+title: "How .env reaches your tools: dotenv, source, uv and evnx run"
+section: reference
+order: 20
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "alembic, celery, scripts and migration CLIs do not read .env by themselves. The ways teams hand values over today, what goes wrong with each, and what evnx run changes. Every claim checked against evnx 0.16.0 and uv 0.11."
+difficulty: intermediate
+timeToComplete: "10 minutes"
+tags: ["run", "dotenv", "uv", "alembic", "celery", "python", "best-practices"]
+commands: ["run", "validate"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+Alembic, Celery, pytest and `manage.py` need the same values as the app (`DATABASE_URL`, `REDIS_URL`, `SECRET_KEY`, …). **None of these tools reads `.env` by itself.** A value reaches them only if your code loads the file, or if it is already in the process environment. The same holds in a Node project for a migration CLI or a script run with `node` or `tsx`; the examples below are Python.
+
+## How teams do it today
+
+| Practice | What it looks like | Where it is common |
+|---|---|---|
+| **Hard-code in config** | `sqlalchemy.url = postgresql://app:pass@localhost/app` in `alembic.ini` (the default `alembic init` layout) | New projects, tutorials |
+| **Import the app's settings** | `migrations/env.py` does `from app.settings import settings`; `Celery(broker=settings.redis_url)`; Django's `settings.py` calls `environ.Env.read_env()` | The usual "proper" setup |
+| **`load_dotenv()` in each entry point** | `from dotenv import load_dotenv; load_dotenv()` at the top of `env.py`, `celery_app.py`, every script | Very common |
+| **Source the file in the shell** | `set -a; source .env; set +a`, then `alembic upgrade head` | Makefiles, READMEs |
+| **Export by hand** | `export DATABASE_URL=postgresql://…` | Quick fixes |
+| **uv's env file** | `uv run --env-file .env -- alembic upgrade head` | uv projects |
+| **Platform injects them** | Compose `env_file:`, Kubernetes Secrets, systemd `EnvironmentFile=`, CI secrets | Staging and production |
+
+The **last row is the right answer for deployed environments**, and nothing here replaces it. The problems are in the other rows: local development, scripts, and CI steps.
+
+## Risks and drawbacks of each
+
+**Hard-coded URL in `alembic.ini`**
+- The password is committed. Deleting it later does not remove it from git history; it has to be rotated.
+- One URL for everyone, so people edit the file locally and the change gets committed by accident.
+
+**Importing the app's settings** (the best of the code-based options)
+- Works only for code that imports them. One-off scripts, `psql`, `pg_dump`, shell loops and third-party CLIs do not.
+- Ties migrations to app start-up: if `settings.py` needs `STRIPE_SECRET_KEY` to import, a migration fails for a value it never uses.
+- Which file is loaded is fixed in code (`env_file=".env"`). Pointing a migration at test or staging means editing code or renaming files.
+
+**`load_dotenv()` scattered across entry points**
+- Easy to forget in one place, and **it fails silently**: with no `.env`, `load_dotenv()` just returns `False`. Celery then falls back to its default broker, a script to a default database — the error, if any, appears far from the cause.
+- By default it does **not** override variables already set, so a stale `export DATABASE_URL=…` from an hour ago quietly wins over the file.
+- Several copies of the same loading code, each able to drift.
+
+**`set -a; source .env`**
+- The shell runs `.env` **as shell code**. A value such as `A=$(echo hi)` is executed: sourcing it set `A` to `hi`. Values with `$`, spaces or backticks are mangled; a hostile or careless line runs a command.
+- Every variable stays in that terminal for the rest of the session and goes to every later command, including when you switch to another project.
+
+**`export` by hand**
+- The secret lands in your shell history file.
+- Same "stays in the session" problem.
+
+**`uv run --env-file .env`** (a good, simple option)
+- Precedence is fixed: an already-exported variable wins over the file, without a message (tested: `A=fromshell` beat `A=fromfile`).
+- No check of the values: a placeholder, an empty `DATABASE_URL`, or the production URL left in `.env` goes straight to `alembic upgrade head`.
+- Output is not masked: a script that prints `DATABASE_URL` shows the password in your terminal and in CI logs (tested).
+- Loads anything the file says, including variables that change what code runs (`PYTHONPATH`, `LD_PRELOAD`).
+
+**Common to all of them**
+- Choosing an environment means editing or renaming files, which is how "ran the migration against production by mistake" happens.
+- Nothing ties the loaded file to the template, so a missing variable is found only when the code reaches it.
+
+## What `evnx run` adds
+
+```bash
+evnx run -- uv run alembic upgrade head
+evnx run -- uv run celery -A app.worker worker -l info
+evnx run --env-name test -- uv run pytest                     # .env.test
+evnx validate --env-name staging && evnx run --env-name staging -- uv run alembic upgrade head
+```
+
+| Drawback above | What evnx does (all checked with 0.16.0) |
+|---|---|
+| Loading code in every entry point | One wrapper for any command; no code change, works for tools you cannot edit |
+| Silent fall-back when the file is missing | Stops with an error naming the file and the environments that exist; nothing runs |
+| Hidden precedence | The file wins by default; `--prefer env` lets existing variables win. You choose, and it is written in the command |
+| Shell expansion when sourcing | Values are taken literally: `A=$(echo hi)` stays the text `$(echo hi)` |
+| Variables that change what code runs | A file setting `PYTHONPATH`, `LD_PRELOAD`, `NODE_OPTIONS` and similar is refused ("Nothing was run") unless you pass `--allow-unsafe-names` |
+| Secrets in logs | When output is piped (CI, `tee`), secret values are printed as `***` |
+| Secrets in history and `ps` | Values go into the child's environment only: not your shell, not the command line |
+| Picking an environment by renaming files | `--env-name test`, `staging`, `production`, or `[defaults] env_name` |
+| No check before a migration | Chain `evnx validate --env-name …` first: missing names, placeholders, weak secrets, bad formats |
+
+## When you do not need it
+
+- Your Alembic `env.py`, Celery app and scripts already import one settings module, and you only ever use one local `.env`: plain `uv run alembic upgrade head` works. Keep evnx for validate, sync, scan and hooks.
+- In containers and production the platform sets the variables; run the command directly, or use `evnx run --prefer env` if the same command must also work locally.
+
+A sound setup combines both: **settings code reads `os.environ`** (via pydantic-settings or django-environ), **the platform fills it in production**, and **`evnx run` fills it everywhere else**, after `evnx validate` has checked the file.
+
+---
+
+## See also
+
+- [run](/guides/commands/run): every flag, including `--include`, `--exclude` and `--mask`
+- [Python backends: FastAPI and Django with uv](/guides/use-cases/python-backend-fastapi-django)
+- [Frontend projects: Next.js and Vite with pnpm](/guides/use-cases/frontend-nextjs-vite)
+- [From shell to evnx](/guides/reference/shell-to-evnx)
+
+## Sources
+
+- uv, [documentation](https://docs.astral.sh/uv/), including `uv run --env-file`
+- python-dotenv, [README](https://github.com/theskumar/python-dotenv): `load_dotenv()` returns `False` when no file is found and does not override existing variables by default

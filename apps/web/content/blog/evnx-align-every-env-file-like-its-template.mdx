@@ -1,0 +1,465 @@
+---
+title: "evnx align: make every env file read like its template"
+publishedAt: "2026-12-01"
+excerpt: "align gives an env file the template's sections, comments and order and leaves every value alone. What it does, eight ways to use it on its own, and seven workflows with set, sync, validate and CI."
+author: "ajit"
+category: "tutorial"
+tags: ["align", "sync", "validate", "env", "templates", "evnx"]
+featured: false
+draft: true
+relatedSlugs:
+  - "change-one-variable-evnx-set-and-get"
+  - "evnx-0-16-0-history-encoded-values-offboarding"
+---
+
+**Version:** evnx 0.16.0 · **Command contributed by** Henrik Svensson (contributed 2026-11-16) · **Every output below was produced by the 0.16.0 release binary.** Values in the examples are made up.
+
+---
+
+## 1. What `align` does, in one paragraph
+
+`evnx align` makes an env file **look like its template** — same section headings, same comments, same blank lines, same key order — while **keeping every value exactly as it was**. It does not add values, remove keys, or rewrite quoting. Think of it as "re-file the papers into the template's folders without reading them".
+
+Why it matters: over time every `.env` drifts. New keys are appended at the bottom, sections disappear, teammates' files are in different orders. Diffs and reviews get hard, and it is easy to miss that a key is missing. After `align`, every env file reads like the template, and a missing key shows up as a visible `# KEY=` line in the right section.
+
+---
+
+## 2. What changes and what never changes
+
+| `align` changes | `align` never changes |
+|---|---|
+| The order of keys (template order) | Any value, including quotes, escapes, inline comments (`# staging relay`) and multi-line values |
+| Section headings, comments and blank lines (copied from the template) | Your `export` prefix, if a line has one |
+| Adds `# KEY=` for a key the file lacks (a **comment**, so your app still reads nothing new) | Line endings: a CRLF (Windows) file stays CRLF |
+| Moves keys the template does not know to the end, under `# Environment-specific settings` | The file's permissions (it warns if the file is readable by others) |
+
+It prints file names, key names and line numbers — **never a value**.
+
+---
+
+## 3. Which template is used
+
+The same rule every evnx command uses to pair a file with its template:
+
+1. `--example FILE`, if you give it;
+2. otherwise `.env.<name>.example` for `.env.<name>`, when that file exists (e.g. `.env.production` → `.env.production.example`);
+3. otherwise `[defaults] example` in `.evnx.toml`;
+4. otherwise `.env.example`.
+
+`align` prints the pairing it chose, so you never have to guess:
+
+```text
+  files     .env.production ↔ .env.production.example  (template matched to --env-name production)
+```
+
+---
+
+## 4. Reading the report
+
+```text
+./.env  would change
+    moved  PORT  line 5 → 3
+    missing  SMTP_PASSWORD  line 12 (written as # SMTP_PASSWORD=)
+    extra  DEBUG  line 4 → 16  (kept under "Environment-specific settings")
+    kept   1 comment line found only in this file
+```
+
+| Word | Meaning |
+|---|---|
+| `moved KEY line A → B` | The key's line before and after. `line 2 → 2` can appear: the key kept its line number but moved relative to the headings around it. |
+| `missing KEY` | The template has it, your file does not. `align` writes `# KEY=` in the right place. It does **not** invent a value. |
+| `extra KEY` | Your file has it, the template does not. It is kept, at the end, under `# Environment-specific settings`. |
+| `kept N comment line(s)` | Comments that exist only in your file were preserved (see rule below). |
+| `backup ./.env.bak` | The file before the change, kept privately; `evnx undo .env` puts it back. |
+
+**Where your own comments go:** a comment directly above an assignment moves with that assignment. A comment followed by a blank line stays after the assignment above it. A comment the template also has belongs to the template.
+
+---
+
+## 5. Use cases, one at a time
+
+### 5.1 Tidy a messy `.env` to match the template
+
+The template, `.env.example`:
+
+```dotenv
+# ── App ─────────────────────────
+# Port the HTTP server listens on
+PORT=3000
+APP_NAME=myapp
+
+# ── Database ────────────────────
+DATABASE_URL=postgres://user:password@localhost:5432/myapp
+DB_POOL_SIZE=10
+
+# ── Mail ────────────────────────
+SMTP_HOST=localhost
+SMTP_PASSWORD=
+```
+
+A developer's `.env` after months of edits:
+
+```dotenv
+DB_POOL_SIZE=20
+SMTP_HOST="mail.internal"   # staging relay
+# my local override, remove before demo
+DEBUG=true
+PORT=8080
+DATABASE_URL='postgres://dev:devpass@db:5432/myapp'
+TLS_CERT="-----line one
+line two-----"
+APP_NAME=myapp-dev
+```
+
+**Step 1 — look first.** `--dry-run` (or `-n`) shows the plan and writes nothing:
+
+```console
+$ evnx align --dry-run
+./.env  would change
+    moved  PORT  line 5 → 3
+    moved  DATABASE_URL  line 6 → 7
+    moved  APP_NAME  line 9 → 4
+    missing  SMTP_PASSWORD  line 12 (written as # SMTP_PASSWORD=)
+    extra  DEBUG  line 4 → 16  (kept under "Environment-specific settings")
+    extra  TLS_CERT  line 7 → 17  (kept under "Environment-specific settings")
+    kept   1 comment line found only in this file
+· Dry run: no file was written.
+```
+
+**Step 2 — apply.**
+
+```console
+$ evnx align
+./.env  aligned
+    ...same lines as above...
+    backup  ./.env.bak   undo: evnx undo .env
+✓ Aligned 1 of 1 file to ./.env.example
+```
+
+The result:
+
+```dotenv
+# ── App ─────────────────────────
+# Port the HTTP server listens on
+PORT=8080
+APP_NAME=myapp-dev
+
+# ── Database ────────────────────
+DATABASE_URL='postgres://dev:devpass@db:5432/myapp'
+DB_POOL_SIZE=20
+
+# ── Mail ────────────────────────
+SMTP_HOST="mail.internal"   # staging relay
+# SMTP_PASSWORD=
+
+# Environment-specific settings
+# my local override, remove before demo
+DEBUG=true
+TLS_CERT="-----line one
+line two-----"
+```
+
+Notice: the quotes, the inline comment, the multi-line `TLS_CERT` and the developer's own comment above `DEBUG` all survived. `SMTP_PASSWORD` is now visible as missing. Running `align` again does nothing:
+
+```console
+$ evnx align
+./.env  already aligned; 1 key with no value (# KEY= placeholder)
+```
+
+### 5.2 Check only — for CI or before a commit
+
+`--check` writes nothing and answers through the exit code:
+
+| Exit | Meaning |
+|---|---|
+| `0` | Every file already has the template's layout |
+| `1` | At least one file is out of alignment (the report says which and prints the fix command) |
+| `2` | No verdict: a file is missing, does not parse, or the same file was named twice |
+
+```console
+$ evnx align --check
+./.env  out of alignment
+    moved  PORT  line 5 → 3
+    ...
+1 of 1 file out of alignment with ./.env.example.
+Fix: evnx align --example ./.env.example --env ./.env
+$ echo $?
+1
+```
+
+`--check` is about **layout only**. Whether keys have values is `evnx sync --check` / `evnx validate` (see section 6).
+
+For scripts, add `--format json` (or `--json`). Every key, line number and status is there; no values:
+
+```json
+{
+  "schema_version": 1,
+  "mode": "check",
+  "aligned": false,
+  "targets": [
+    {
+      "file": "./.env",
+      "template": "./.env.example",
+      "status": "out-of-alignment",
+      "moved":   [{ "key": "PORT", "from_line": 5, "to_line": 3 }],
+      "missing": [{ "key": "SMTP_PASSWORD", "line": 12 }],
+      "extra":   [{ "key": "DEBUG", "from_line": 4, "to_line": 16 }],
+      "target_only_comments": 1,
+      "backup": null
+    }
+  ]
+}
+```
+
+(The real output also starts with a `run` header: tool, version and the features compiled in.)
+
+### 5.3 Several env files in one run — all or nothing
+
+Name files with `--env FILE` or `--env-name NAME`, as many times as you like:
+
+```console
+$ evnx align --env .env.development --env .env.test --dry-run
+  files     .env.development ↔ .env.example  (--env; no .env.development.example, so the project template)
+  files     .env.test ↔ .env.example  (--env; no .env.test.example, so the project template)
+./.env.development  would change
+    moved  NEW_UI  line 1 → 6
+./.env.test  would change
+    moved  PORT  line 2 → 2
+    missing  NEW_UI  line 6 (written as # NEW_UI=)
+```
+
+**Every file is checked before any is written.** If one file has a problem, nothing is written at all:
+
+```console
+$ evnx align --env .env --env-name staging
+Error: nothing was aligned and no file was written:
+  ./.env.staging: line 2: PORT is assigned more than once (lines 2, 3); keep one
+```
+
+(`.env` was valid and stays untouched.) If a write fails half-way, the files already replaced are put back.
+
+### 5.4 One template per environment
+
+If production needs keys that development does not, keep `.env.production.example` next to `.env.example`. `align` picks it up automatically, and files named together can follow different templates:
+
+```console
+$ evnx align --env-name development --env-name test --env-name production --check
+./.env.development  out of alignment  (template ./.env.example)
+    moved  NEW_UI  line 1 → 6
+./.env.test  out of alignment  (template ./.env.example)
+    moved  PORT  line 2 → 2
+    missing  NEW_UI  line 6 (written as # NEW_UI=)
+./.env.production  out of alignment  (template ./.env.production.example)
+    moved  CDN_URL  line 1 → 7
+    moved  WORKERS  line 2 → 6
+3 of 3 files out of alignment with their templates.
+Fix: evnx align --example ./.env.example --env ./.env.development --env ./.env.test
+Fix: evnx align --example ./.env.production.example --env ./.env.production
+```
+
+### 5.5 A different template
+
+Force one template for every file named:
+
+```console
+$ evnx align --example config/env.template --env .env --env .env.local
+```
+
+Or set it once for the project in `.evnx.toml`:
+
+```toml
+[defaults]
+env_name = "prod"                 # `evnx align` with no flags aligns .env.prod
+example  = ".env.prod.example"
+```
+
+### 5.6 Undo, and backups
+
+Every changed file is kept first as a private `.bak` (mode 600). `align` makes sure `.gitignore` covers `*.bak` — it adds the rule itself if needed, because a backup holds the same secrets as the file:
+
+```text
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
+```
+
+See and use the backups:
+
+```console
+$ evnx history
+  FILE  COMMAND  WHEN              COPY
+  .env  align    2026-11-28 11:39  .env.bak
+
+$ evnx undo .env --dry-run
+  .env ← .env.bak (kept by `align`, 2026-11-28 11:39)
+    the same names and values
+  Dry run: nothing was written.
+
+$ evnx undo .env --yes
+✓ .env is back as it was before `align`
+  what it held is now .env.bak; evnx undo .env again puts it back
+```
+
+"the same names and values" is the point: `align` only moved lines. `evnx undo --clear` deletes the copies; `--no-backup` skips the copy for one run. There is one `.bak` per file — the next evnx command that changes the file replaces it.
+
+### 5.7 When `align` refuses (and how to fix it)
+
+`align` stops with exit `2` and **writes nothing** when moving lines would be unsafe:
+
+| Message | Fix |
+|---|---|
+| `PORT is assigned more than once (lines 2, 3); keep one` | Delete one of the lines — `align` will not guess which value you meant |
+| `not an assignment, comment or blank line (no '=')` | Fix or comment out that line (`evnx parse` shows the parser's view) |
+| `mixed line endings (1 CRLF, 1 LF); convert the file to one style first` | Convert the file to one style (e.g. `dos2unix .env`), then run again |
+| `.env.nosuch does not exist` + `Available: …` | Use one of the listed names with `--env-name` |
+| more copies of a template comment than the template has | Remove the duplicated comment line from your file |
+
+### 5.8 Windows files and `export` lines
+
+A CRLF file stays CRLF — including the headings copied from an LF template. Lines written as `export PORT=1` keep their `export`. Neither causes a change by itself.
+
+---
+
+## 6. `align` together with other commands
+
+### 6.1 Prove that no value changed — `align` + `diff`
+
+```console
+$ evnx align -q
+$ evnx diff --env .env --example .env.bak --values
+✓ Files are identical
+```
+
+`diff` compares keys and values, not order, so "identical" here means `align` moved lines and nothing else. Useful when reviewing a teammate's aligned file.
+
+### 6.2 Fill the gaps it shows — `align` + `set` + `align`
+
+`align` leaves `# SMTP_PASSWORD=` where the key belongs, but never a value. `validate` still reports it, correctly:
+
+```console
+$ evnx validate
+  ✗  Missing required variable: SMTP_PASSWORD
+```
+
+Fill it with `evnx set` (reads the value from a pipe or asks without echo, so it does not land in your shell history):
+
+```console
+$ evnx set SMTP_PASSWORD < secret.txt        # or just `evnx set SMTP_PASSWORD` and type it
+✓ ./.env: SMTP_PASSWORD  added (value hidden)
+```
+
+In 0.16.0 `set` adds a new key **at the end** and leaves the `# SMTP_PASSWORD=` line. Run `align` once more and the value moves into its place:
+
+```console
+$ evnx align -q
+```
+
+```dotenv
+# ── Mail ──
+SMTP_HOST=mail.internal
+SMTP_PASSWORD=<value>
+```
+
+Alternative for many keys at once: `evnx sync --direction reverse` adds every missing key with a placeholder value (`SMTP_PASSWORD = YOUR_PASSWORD_HERE`), which you then replace. Run `align` afterwards to place them.
+
+### 6.3 After adding a variable — `add` + `align`
+
+`evnx add custom FEATURE_X=on` writes the key to `.env.example` under a `# ── Custom Variables ──` heading, and appends it to `.env`. If your `.env` already had extra keys under "Environment-specific settings", the new section lands after them. `align` puts it where the template has it:
+
+```dotenv
+# ── Custom Variables ──
+FEATURE_X=on
+
+# Environment-specific settings
+DEBUG=true
+```
+
+### 6.4 The template was reorganised — `sync` first, then `align`
+
+When the template changes (sections renamed, keys regrouped), do it in this order:
+
+1. **Template up to date with real keys:** `evnx sync --check` (forward) shows keys your `.env` has that the template lacks. Add the ones that belong to everyone: `evnx sync`.
+2. **Everyone's files follow the new layout:** each developer runs `evnx align` (or `evnx align --env-name development --env-name test` for several files).
+3. **Values for new keys:** `evnx validate` lists what is still missing; fill with `evnx set`.
+
+`sync` decides **which keys** exist; `align` decides **where they sit**. They answer different questions:
+
+| Question | Command |
+|---|---|
+| Does my file have every key the template has (and vice versa)? | `evnx sync --check` |
+| Are the values present and valid? | `evnx validate` |
+| Is my file laid out like the template? | `evnx align --check` |
+
+### 6.5 A CI or pre-commit gate
+
+Committed, non-secret env files (for example a `.env.test` used by CI, or `.env.<name>.example` siblings) can be held to the layout in CI:
+
+```yaml
+# GitHub Actions step
+- run: evnx align --env-name test --check
+- run: evnx sync --check --env-name test
+- run: evnx validate --env-name test --strict
+```
+
+There is no ready-made pre-commit hook for `align` in 0.16.0. A local one:
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: local
+    hooks:
+      - id: evnx-align
+        name: env files follow the template layout
+        entry: evnx align --check -q
+        language: system
+        pass_filenames: false
+        always_run: true
+```
+
+`-q` prints nothing when aligned; a failing check still prints its report and the fix command.
+
+### 6.6 The permission warning — `align` + `doctor`
+
+```text
+! .env is readable by other users (mode 644); evnx keeps the mode you set
+     →  chmod 600 .env   (or evnx doctor --fix, for every env file)
+```
+
+`align` keeps your file's mode on purpose. `evnx doctor --fix` tightens every env file and its backups at once. The warning also prints under `-q` — it is a warning, not success output.
+
+### 6.7 After pulling from the cloud — `cloud pull` + `align`
+
+*(Pattern, not run in this tutorial — it needs an evnx account.)* A file pulled from a vault has the order it was pushed with. If your project template is laid out differently, run `evnx align` after `evnx cloud pull` to give it the project's layout without touching the pulled values. `cloud pull` keeps its own `.bak`; `align` will replace it with its own (one `.bak` per file), so check `evnx history` if you need the pre-pull copy first.
+
+---
+
+## 7. Quick reference
+
+```text
+evnx align [--env FILE]... [--env-name NAME]... [--example FILE]
+           [-n | --dry-run] [--check] [--no-backup]
+           [--format pretty|json | --json] [-q] [-v] [--no-color]
+```
+
+| Flag | Effect |
+|---|---|
+| `--env FILE` | Align this file. Repeatable. Default: `[defaults] env_name`, else `.env` |
+| `--env-name NAME` | Align `.env.NAME`. Repeatable; combines with `--env` |
+| `--example FILE` | Use this template for every file named |
+| `-n`, `--dry-run` | Show what would move, what is missing and extra; write nothing |
+| `--check` | Write nothing; exit 0 aligned, 1 not aligned, 2 no verdict |
+| `--no-backup` | Do not keep a `.bak` copy |
+| `--format json`, `--json` | Machine-readable report, no values |
+| `-q` | Nothing on success (warnings and findings still print) |
+
+**Exit codes:** `0` ran, nothing to report · `1` something to report (with `--check`: out of alignment) · `2` could not run, nothing written · `141` output closed early.
+
+**Full guide:** [docs.evnx.dev/cli/commands/align](https://docs.evnx.dev/cli/commands/align)
+
+---
+
+## 8. Five things worth remembering
+
+1. **Values are untouchable.** If you see a value change, it is not `align` — check with `evnx diff --env .env --example .env.bak --values`.
+2. **`# KEY=` is a comment.** Your app does not see a new empty variable; `validate` will still tell you the key is missing.
+3. **Unknown keys are kept**, at the end. `align` never deletes. To remove a key, use `evnx remove`.
+4. **All or nothing.** One bad file stops the whole run before anything is written.
+5. **Order of operations:** `sync` (which keys) → `align` (where they sit) → `set` / `validate` (their values).

@@ -1,0 +1,392 @@
+---
+title: "Python backends: FastAPI and Django with uv"
+section: use-cases
+order: 22
+publishedAt: "2026-12-01"
+updatedAt: "2026-12-01"
+excerpt: "A full setup for FastAPI and Django: uv, pydantic-settings or django-environ, a contract in .evnx.toml, alembic and celery with the right file, pre-commit, CI, Compose and Kubernetes."
+difficulty: intermediate
+timeToComplete: "30 minutes"
+tags: ["python", "fastapi", "django", "uv", "pre-commit", "docker", "kubernetes", "backend"]
+commands: ["add custom", "add service", "align", "convert", "init", "migrate", "run", "scan hook install", "validate"]
+evnxVersion: "0.16.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+This guide is for Python developers building an API with FastAPI or a site with Django.
+It uses the toolchain most new Python projects start with today (uv, ruff, pre-commit,
+GitHub Actions, containers) and puts evnx at each step. Every evnx output is from a
+real run of evnx 0.16.0 against small FastAPI and Django projects; values are fake.
+
+pydantic-settings and django-environ **read** env files. evnx does what they do not:
+keep the template honest, check values before the process starts, block secrets in
+git, and write the values out for where the app deploys.
+
+---
+
+## 1 · The toolbox
+
+| Tool | Role | Notes |
+|---|---|---|
+| Python 3.12 to 3.14 | Runtime | The versions Django 6.0 supports |
+| uv | Python versions, virtualenvs, dependencies, lockfile, tool runner | Replaces pip, pip-tools, pipx, poetry, pyenv and virtualenv for most projects |
+| FastAPI with the `fastapi` CLI, or Django 6.0 | Framework | `fastapi dev` and `fastapi run`; Django 5.2 LTS still gets security fixes until April 2028 |
+| pydantic-settings or django-environ | Typed settings from the environment | The usual pairing for each framework |
+| ruff | Lint and format | |
+| pre-commit or prek | Git hooks | evnx ships hooks for both |
+| evnx | Env files | This guide |
+
+Install the tools once:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+uv python install 3.13
+uv tool install evnx
+uv tool install pre-commit
+```
+
+Add evnx to each project too (`uv add --dev evnx`), so CI and teammates get the version
+pinned in `uv.lock`.
+
+---
+
+## 2 · Start the project
+
+### FastAPI
+
+```bash
+uv init api
+cd api
+uv add "fastapi[standard]" pydantic-settings sqlalchemy "psycopg[binary]" redis sentry-sdk
+uv add --dev evnx ruff pytest
+```
+
+```toml
+# pyproject.toml
+[tool.fastapi]
+entrypoint = "app.main:app"
+```
+
+```python
+# app/settings.py
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env")
+    database_url: str
+    redis_url: str = "redis://localhost:6379/0"
+    secret_key: str
+    sentry_dsn: str | None = None
+
+settings = Settings()
+```
+
+Run it with `uv run fastapi dev`, or `uv run fastapi run` in production mode.
+
+### Django
+
+```bash
+uv init site
+cd site
+uv add "django>=6.0" django-environ "psycopg[binary]" gunicorn
+uv add --dev evnx ruff pytest-django
+uv run django-admin startproject config .
+```
+
+```python
+# config/settings.py
+import environ
+env = environ.Env(DEBUG=(bool, False))
+environ.Env.read_env(BASE_DIR / ".env")
+
+SECRET_KEY = env("SECRET_KEY")
+DEBUG = env.bool("DEBUG")
+ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
+DATABASES = {"default": env.db("DATABASE_URL")}
+```
+
+---
+
+## 3 · First run: `evnx init`
+
+`init` reads `pyproject.toml` and `requirements*.txt` and suggests the variables the
+stack needs. On the projects above it found FastAPI, Redis and Sentry (14 variables)
+for the API, and Django (5 variables: `ALLOWED_HOSTS`, `DATABASE_URL`, `DEBUG`,
+`DJANGO_SETTINGS_MODULE`, `SECRET_KEY`) for the site.
+
+```bash
+uv run evnx init --dry-run
+uv run evnx init --from-source --dry-run
+uv run evnx init --yes
+```
+
+`--from-source` lists the names the code reads, with file and line:
+
+| Pattern in the code | Found |
+|---|---|
+| `os.getenv("X")`, `os.environ["X"]`, `os.environ.get("X")` | Yes |
+| django-environ: `env("X")`, `env.bool("X")`, `env.db("X")`, `env.list("X")` | Yes |
+| pydantic-settings fields such as `database_url: str` | No: they are class attributes, not calls |
+
+Two gaps to fill by hand on a FastAPI project:
+
+```bash
+uv run evnx add service postgresql
+uv run evnx add custom DATABASE_URL SECRET_KEY REDIS_URL SENTRY_DSN
+```
+
+PostgreSQL is suggested from `psycopg2`, `psycopg2-binary`, `asyncpg`, or a
+`postgres` image in a compose file. evnx 0.16.0 does not yet suggest it from psycopg 3
+(`psycopg`, `psycopg[binary]`), and `sqlalchemy` alone names no database. With `add
+custom`, a secret-looking name (`*_SECRET`, `*_KEY`, `*_TOKEN`, `*_PASSWORD`) is asked
+for without echo when there is a terminal.
+
+---
+
+## 4 · The contract
+
+`init` writes a `[vars]` table per variable in `.evnx.toml`: whether it is required, its
+format, whether it is secret. Edit it so `validate` knows what correct means: a URL for
+`DATABASE_URL`, a boolean for `DEBUG`, `SENTRY_DSN` optional.
+
+```bash
+uv run evnx spec init
+uv run evnx spec check
+```
+
+`spec check` is read-only, which suits a hook or CI. Fields evnx cannot infer are left
+out, so review the generated tables. More in [spec](/guides/commands/spec).
+
+---
+
+## 5 · The daily loop
+
+### Check, and repair what is safe
+
+```bash
+uv run evnx validate
+uv run evnx validate --fix --yes
+```
+
+In a test project with `DJANGO_SECRET_KEY=changeme` and `DJANGO_DEBUG=False`:
+
+```console
+$ evnx validate --fix --yes
+✓ Saved fixes to ./.env — original kept at ./.env.bak
+  undo: evnx undo .env
+Fixed (2):
+  • DJANGO_SECRET_KEY: generated (64 chars), written to ./.env (was "changeme")
+  • DJANGO_DEBUG: "False" → false
+```
+
+The new key is never printed. `validate --fix` also adds `.evnx/backups.json` to
+`.gitignore`, because a backup holds the same secrets as the file.
+
+### Change values
+
+```bash
+uv run evnx add service sentry
+uv run evnx set SECRET_KEY
+uv run evnx get DATABASE_URL
+uv run evnx history
+uv run evnx undo .env
+```
+
+### Keep the template in step
+
+```bash
+uv run evnx sync --check
+uv run evnx sync
+uv run evnx align
+uv run evnx diff
+```
+
+### One health check
+
+```bash
+uv run evnx doctor
+uv run evnx doctor --fix
+```
+
+---
+
+## 6 · alembic, celery, manage.py and scripts
+
+None of these tools reads `.env` by itself. Each gets values only if the code it imports
+loads the file, or the shell already has them:
+
+- Alembic's `migrations/env.py` reads `sqlalchemy.url` from `alembic.ini` unless you
+  change it. A common fix is `from app.settings import settings` and
+  `config.set_main_option("sqlalchemy.url", settings.database_url)`, after which
+  pydantic-settings loads `.env` on import.
+- `celery -A app.worker worker` imports your app module. If it builds `Settings()`, the
+  file is loaded; if it reads `os.environ` directly, nothing is.
+- Django's `manage.py` sees `.env` because `settings.py` calls `read_env()`.
+
+So if every entry point imports one settings module and you use one local file, plain
+`uv run alembic upgrade head` works. `evnx run` is for everything else: scripts that read
+`os.environ`, tools you cannot change, and choosing a file per environment:
+
+```bash
+evnx run -- uv run alembic upgrade head
+evnx run -- uv run celery -A app.worker worker -l info
+evnx run --env-name test -- uv run pytest
+evnx validate --env-name staging
+evnx run --env-name staging -- uv run alembic upgrade head
+```
+
+In containers and CI, where the platform already sets real variables, let them win over
+the file:
+
+```bash
+evnx run --prefer env -- uv run fastapi run
+```
+
+[How .env reaches your tools](/guides/reference/how-env-reaches-your-tools) compares
+this with `load_dotenv()`, `source .env`, `uv run --env-file` and the risks of each.
+
+---
+
+## 7 · Git hooks with pre-commit
+
+```yaml
+# .pre-commit-config.yaml
+default_install_hook_types: [pre-commit, pre-push]
+repos:
+  - repo: https://github.com/urwithajit9/evnx
+    rev: v0.16.0
+    hooks:
+      - id: evnx-scan-installed
+      - id: evnx-spec-check
+      - id: evnx-diff
+      - id: evnx-sync
+      - id: evnx-scan-push
+```
+
+```bash
+pre-commit install
+```
+
+`evnx-scan-installed` uses the evnx on `PATH`; `evnx-scan` builds it from source
+instead. `evnx-diff` and `evnx-sync` skip when there is no `.env`, as in CI. Without
+pre-commit, `evnx scan hook install` writes a small managed hook (`--pre-push` adds
+the push hook).
+
+---
+
+## 8 · One template per environment
+
+| File | Committed | Purpose |
+|---|---|---|
+| `.env.example` | Yes | Template for local development |
+| `.env` | No | Local values |
+| `.env.test` | Yes, if nothing in it is secret | Test defaults for CI |
+| `.env.production.example` | Yes | Names production needs |
+| `.env.production` | No | Production values, if they exist as a file at all |
+
+`--env-name production` pairs `.env.production` with `.env.production.example` when
+that template exists, otherwise with `.env.example`:
+
+```bash
+evnx validate --env-name production --strict
+evnx align --env-name production --check
+```
+
+---
+
+## 9 · CI
+
+```yaml
+name: ci
+on: [pull_request]
+
+jobs:
+  env-checks:
+    runs-on: ubuntu-latest
+    container: ghcr.io/urwithajit9/evnx:0.16.0
+    steps:
+      - uses: actions/checkout@v5
+      - run: evnx scan --format github
+      - run: evnx spec check
+      - run: evnx sync --check --skip-without-env
+      - run: evnx validate --env-name test --strict
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run evnx run --env-name test --prefer env -- uv run pytest
+```
+
+Exit codes: `0` clean, `1` findings, `2` could not run.
+
+---
+
+## 10 · Deploy
+
+### Docker Compose and Kubernetes
+
+```bash
+evnx convert --env-name production --to docker-compose -o compose.env.yml
+evnx convert --env-name production --to kubernetes --name api-env --namespace prod -o api-env.yaml
+evnx convert --env-name production --to kubernetes --name api-env --kind split -o api-env.yaml
+```
+
+`--kind split` writes a Secret for the secret values and a ConfigMap for the rest.
+`convert` creates files private and does not overwrite without `--force`. Do not commit
+a Secret manifest with real values, and keep `.env*` out of images: `doctor` checks
+`.dockerignore`.
+
+### Secret managers
+
+```bash
+evnx migrate --env-name production --to aws-secrets-manager --secret-name api/prod --dry-run
+evnx migrate --env-name production --to github --repo acme/api
+```
+
+Other targets: Doppler, Infisical, GCP Secret Manager, Azure Key Vault, Heroku, Railway,
+Vercel. For a full Docker and AWS walkthrough see
+[Migrating a Dockerised Django app to AWS Secrets Manager](/guides/use-cases/use-case-aws-secret-migration).
+
+---
+
+## 11 · A teammate joins
+
+```bash
+git clone git@github.com:acme/api.git
+cd api
+uv sync
+uv run evnx init --yes
+uv run evnx set --fill
+uv run evnx validate
+pre-commit install
+uv run fastapi dev
+```
+
+---
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `--from-source` misses pydantic fields | They are attributes, not calls. Add them with `evnx add custom NAME` |
+| PostgreSQL not suggested | Not detected from psycopg 3 or sqlalchemy. `evnx add service postgresql` |
+| alembic or celery cannot see `DATABASE_URL` | Nothing on that code path loads `.env`. Import your settings there, or use `evnx run --` before the command |
+| CI values are ignored | The file wins by default. Use `evnx run --prefer env` |
+| The hook says evnx is not on `PATH` | `uv tool install evnx`, or use the `evnx-scan` hook id |
+| `validate` flags `DEBUG="False"` | It wants a boolean literal. `evnx validate --fix` rewrites it as `false` |
+
+## Sources
+
+- uv, [documentation](https://docs.astral.sh/uv/)
+- FastAPI, [FastAPI CLI](https://fastapi.tiangolo.com/fastapi-cli/)
+- Django, [6.0 release notes](https://docs.djangoproject.com/en/6.0/releases/6.0/) and [supported versions](https://www.djangoproject.com/download/#supported-versions)
