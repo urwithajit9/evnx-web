@@ -1,7 +1,226 @@
 {
   "_comment": "GENERATED — do not hand-edit. Run `pnpm changelog:sync` to refresh from the CLI's CHANGELOG.md.",
-  "latest": "0.16.0",
+  "latest": "0.16.1",
   "releases": [
+    {
+      "version": "0.16.1",
+      "date": "2026-12-05",
+      "summary": null,
+      "highlights": [
+        {
+          "type": "feature",
+          "text": "`evnx validate --skip-without-env`"
+        },
+        {
+          "type": "feature",
+          "text": "Field suggestions in the variable contract:"
+        },
+        {
+          "type": "feature",
+          "text": "A pre-commit hook for `align`:"
+        },
+        {
+          "type": "improvement",
+          "text": "JSON stability rule, written down:"
+        },
+        {
+          "type": "improvement",
+          "text": "`evnx validate` warns about a secret-like name under a browser prefix, whatever its value."
+        },
+        {
+          "type": "improvement",
+          "text": "`evnx commands --json`"
+        },
+        {
+          "type": "fix",
+          "text": "Help that did not match what the command does:"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx doctor --fix --yes`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx spec init -n` / `--dry-run`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx remove X`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx platform diff` says `create`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx migrate --to github`:"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx auth login` without a terminal"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx sync -q` prints nothing on a successful write."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx run -q` keeps the warning about proxy and certificate variables."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx platform` with no Vercel token exits 10"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx get` no longer says it \"stopped before making changes\"."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx run` with masking exits when the command does."
+        },
+        {
+          "type": "fix",
+          "text": "`--skip-without-env --format json` prints a JSON document."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx set` fills a `# NAME=` placeholder where it stands."
+        },
+        {
+          "type": "fix",
+          "text": "The `evnx-validate` pre-commit hook no longer blocks a fresh clone."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx align --help`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx align` reports the keys that really move."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx init` detects PostgreSQL from psycopg 3"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx init --from-source` reads pydantic-settings classes."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx init --from-source`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx remove` keeps the neighbouring comments in `.evnx.toml`."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx validate --fix` fills a `# NAME=` placeholder where it stands"
+        },
+        {
+          "type": "fix",
+          "text": "A fresh `evnx init` project passes `evnx align --check`"
+        },
+        {
+          "type": "fix",
+          "text": "A read-only env file is refused by every command that edits it."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx add` and `evnx sync` keep a `.bak` of the `.env` they change"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx sync` keeps a CRLF file CRLF."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx validate` no longer calls an empty optional variable a placeholder."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx add` masks the template values it reports."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx add` no longer drops a name the template has with another value."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx align` no longer breaks a `${VAR}` reference."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan`: an `evnx:allow` marker at the end of a line covers that line only."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan` names a file the same way however the path was typed."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan --update-baseline` on a narrower run no longer drops accepted findings."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan` reports a percent-encoded value that holds a key once."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan` next steps fit where the file is."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan` finds a password in a URL with an empty user name"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan` no longer calls a private-key header with a few bytes under it a live key."
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan --staged <path>`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan --history`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan -q`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan hook status`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan` next steps for a staged env file"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan --help`:"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan` folder walks skip `.mypy_cache`, `.pytest_cache`, `.ruff_cache` and `.tox`"
+        },
+        {
+          "type": "security",
+          "text": "RUSTSEC-2026-0620"
+        },
+        {
+          "type": "security",
+          "text": "evnx-crypto 0.3"
+        }
+      ],
+      "type": "patch",
+      "links": {
+        "github": "https://github.com/urwithajit9/evnx/compare/v0.16.0...v0.16.1"
+      }
+    },
     {
       "version": "0.16.0",
       "date": "2026-11-27",
