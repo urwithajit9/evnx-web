@@ -3,7 +3,7 @@ section: "commands"
 order: 2
 title: "evnx add"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-05"
 excerpt: "Reference for evnx add: add the variables of a service, framework, stack or your own to .env.example and .env, or import many from a JSON, YAML, INI, .properties, CSV or web.config file, skipping what is already there."
 difficulty: "intermediate"
 timeToComplete: "2 minutes"
@@ -341,7 +341,7 @@ and `.env.example` when there is none.
 | File | What happens |
 |------|--------------|
 | the template (`.env.example`) | The names it lacks are appended, under the same section headings `init` writes, with a `# Added by evnx add on <date>` line |
-| `.env` | The names it lacks are appended with their placeholders. A name it already has is left alone, so a value you set stays the one in effect |
+| `.env` | The names it lacks are appended with their placeholders. A name it already has is left alone, so a value you set stays the one in effect. **v0.16.1**: a name with a `# NAME=` placeholder (what [`evnx align`](/guides/commands/align#keys-the-file-lacks) writes) is filled on that line instead of appended. `add` keeps a `.bak` of the `.env` it changes, listed by [`evnx history`](/guides/commands/history), so [`evnx undo .env`](/guides/commands/undo) reverts only this change. A read-only `.env` is refused (exit `2`) |
 | `.env`, when there is none | Created as a copy of `.env.example`, as `evnx init` does: asked in a terminal, done under `--yes` |
 | `.gitignore` | Written only when `add` creates `.env` (`.gitignore` first). Otherwise checked: `add` warns if the `.env` it wrote to could be committed |
 
@@ -367,17 +367,22 @@ Each name is checked in each file:
 |-------------------|-----------------|
 | missing | appended (and to `.env` if `.env` lacks it) |
 | present, same value | skipped |
-| present, different value | kept as it is, listed, and not added to `.env` either |
+| present, different value | kept as it is and listed. **v0.16.1**: the name still reaches `.env`, with the template's value (it used to reach neither file) |
 
 `.env` catches up with names `.env.example` already had. Values in `.env` are
 never compared or printed: they are yours, and differ from the placeholders by
 design.
 
+**v0.16.1**: the template values in the message are masked as `evnx validate` masks
+them, a URL's password included, and so are the JSON `existing` and `new` fields:
+
 ```console
 $ evnx add service redis --yes
+…
 ! 1 variable with a different value in .env.example: kept as it is
-  • REDIS_URL (existing: "redis://cache.internal:6379/0", new: "redis://localhost:6379/0")
+  • REDIS_URL (existing: "redis://:***@cache.internal:6379/0", new: "redis://localhost:6379/0")
 ✓ Added 4 variables for Redis, skipped 1 already present
+· Added 1 variable to .env that .env.example already had: REDIS_URL
 ```
 
 ### Browser copies
@@ -499,6 +504,20 @@ subfolder); a symlinked config is written through, with a notice. New names are
 recorded the way `evnx spec init` infers them (**v0.10.6+**): a format the
 catalogue's example value would fail is left out, and a URL with a password in
 it, or a `*_PWD` name, is declared secret.
+
+**v0.16.1**: each new `[vars.NAME]` table gets the fields it does not set as commented
+suggestions, as [`evnx spec init`](/guides/commands/spec#field-suggestions) writes them:
+
+```toml
+[vars.REDIS_URL]
+required = false
+format = "url"
+# description = ""
+# secret = true                            # leave out to let scan decide
+# environments = ["production"]            # leave out: every environment
+```
+
+`[spec] hints = false` in `.evnx.toml` turns them off.
 
 It **only appends**: a name already declared is left exactly as it is, so a
 hand-written `required = false` survives an unrelated `evnx add`. With `--dir`,
