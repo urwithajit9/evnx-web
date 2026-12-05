@@ -3,7 +3,7 @@ title: "Quick Start"
 section: getting-started
 order: 2
 publishedAt: "2024-03-15"
-updatedAt: "2026-11-27"
+updatedAt: "2026-12-05"
 excerpt: "Five minutes to your first evnx workflow — check, scan, template, validate and convert a real .env file."
 difficulty: beginner
 timeToComplete: "5 minutes"
@@ -267,14 +267,18 @@ read the same `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.0
+    rev: v0.16.1
     hooks:
       - id: evnx-doctor           # .gitignore, permissions, .env syntax
       - id: evnx-scan-installed   # secrets in what is staged (step 3)
 ```
 
 A commit then fails on a doctor error, such as an env file git would commit; warnings
-do not block it. In a fresh clone with no `.env` yet, the doctor hook is skipped. The
+do not block it. In a fresh clone with no `.env` yet, the doctor hook is skipped. From
+0.16.1 there is also `evnx-align`, which fails a commit when `.env` is out of the
+template's order, and `evnx-validate` no longer blocks a fresh clone. See
+[`evnx align`](/guides/commands/align#as-a-pre-commit-hook) and
+[`evnx validate`](/guides/commands/validate#as-a-pre-commit-hook). The
 other hooks, and a setup without the framework, are in
 [Prevent secret leaks](/guides/use-cases/prevent-secret-leaks#layer-4--pre-commit-hook).
 

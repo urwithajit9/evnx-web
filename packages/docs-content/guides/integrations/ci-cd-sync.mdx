@@ -113,7 +113,7 @@ jobs:
 
       - name: Check .env.example is up to date
         run: |
-          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.10.18 \
+          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
             sync --check --direction forward \
             --naming-policy error \
             --template-config .evnx/placeholders.json
@@ -129,7 +129,7 @@ To report the two failure modes differently:
       - name: Check .env.example is up to date
         run: |
           set +e
-          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.10.18 \
+          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
             sync --check --direction forward
           case $? in
             0) ;;
@@ -147,7 +147,7 @@ it the `case` never runs.
       - name: Check .env.example is up to date
         run: |
           set +e
-          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.10.18 \
+          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
             sync --check --direction forward --format json > drift.json
           status=$?
           if [ "$status" -eq 1 ]; then
@@ -181,7 +181,7 @@ is clean JSON. On exit `2` it is empty.
 env-sync:
   stage: test
   image:
-    name: ghcr.io/urwithajit9/evnx:0.10.18
+    name: ghcr.io/urwithajit9/evnx:0.16.1
     entrypoint: [""]
   script:
     - evnx sync --check --direction forward --naming-policy error --template-config .evnx/placeholders.json
@@ -200,7 +200,7 @@ To print the drifted names in the job log as well:
 env-sync-report:
   stage: test
   image:
-    name: ghcr.io/urwithajit9/evnx:0.10.18
+    name: ghcr.io/urwithajit9/evnx:0.16.1
     entrypoint: [""]
   script:
     - evnx sync --check --direction forward --format json
@@ -220,7 +220,7 @@ evnx ships a hook for the [pre-commit](https://pre-commit.com) framework:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.0
+    rev: v0.16.1
     hooks:
       - id: evnx-sync
 ```

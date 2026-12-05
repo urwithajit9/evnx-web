@@ -256,7 +256,7 @@ this with `load_dotenv()`, `source .env`, `uv run --env-file` and the risks of e
 default_install_hook_types: [pre-commit, pre-push]
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.0
+    rev: v0.16.1
     hooks:
       - id: evnx-scan-installed
       - id: evnx-spec-check
@@ -305,7 +305,7 @@ on: [pull_request]
 jobs:
   env-checks:
     runs-on: ubuntu-latest
-    container: ghcr.io/urwithajit9/evnx:0.16.0
+    container: ghcr.io/urwithajit9/evnx:0.16.1
     steps:
       - uses: actions/checkout@v5
       - run: evnx scan --format github

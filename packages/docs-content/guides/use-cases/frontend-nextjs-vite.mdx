@@ -291,7 +291,7 @@ pnpm exec evnx scan --staged
 
 **pre-commit or prek**, if the repository also has Python tooling: see
 [Never commit a secret again](https://www.evnx.dev/blog/git-hooks-pre-commit-prek-evnx)
-and use `rev: v0.16.0`.
+and use `rev: v0.16.1`.
 
 Inside a git repository, `scan` fails only on files git would commit. A git-ignored
 `.env.local` is summarised, not failed.
@@ -325,7 +325,7 @@ on: [pull_request]
 jobs:
   env-checks:
     runs-on: ubuntu-latest
-    container: ghcr.io/urwithajit9/evnx:0.16.0
+    container: ghcr.io/urwithajit9/evnx:0.16.1
     steps:
       - uses: actions/checkout@v5
       - run: evnx scan --format github
