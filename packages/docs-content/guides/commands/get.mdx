@@ -83,8 +83,11 @@ Error: API_TOKEN looks like a secret, so evnx did not print it.
   To print it anyway:   evnx get API_TOKEN --reveal
   To test that it is set:   evnx get API_TOKEN --exists
 
-evnx stopped before making changes (exit 4). Run one of the commands above.
+evnx did not print the value (exit 4). Run one of the commands above.
 ```
+
+**v0.16.1**: the last line said "evnx stopped before making changes", though `get` never
+changes anything. A name on a line evnx cannot read ends the same way (still exit `2`).
 
 `--reveal` prints it. `--exists` answers "is it there" in the exit code and prints nothing,
 secret or not.

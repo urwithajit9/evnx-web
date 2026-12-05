@@ -59,13 +59,15 @@ evnx platform diff --to vercel --token-file ~/.vercel-token
 `--token-file` reads a file that holds only the token, one line. **v0.15.0+**: a token file that group or
 others can read gets a warning with the `chmod 600` that fixes it (Unix). **There is no `--token`
 flag**, on purpose: a value on the command line lands in shell history. With neither, the
-command stops with exit `2`:
+command stops with exit `10`, "not signed in", as its help says (**v0.16.1**; it was exit `2`):
 
 ```text
 Error: no Vercel token.
   Set VERCEL_TOKEN, or pass --token-file <path> (a file holding only the token).
   There is no --token flag on purpose: a value on the command line lands in shell history.
   Create a token at https://vercel.com/account/tokens
+
+No verdict: nobody is signed in. This is not a clean result.
 ```
 
 A token needs access to the project, and to its team when the project belongs to one.
@@ -156,15 +158,15 @@ evnx platform diff --to vercel --target production
 Vercel  prj_demo  development        local  .env.development
   = API_URL      config  unchanged
   ~ LOG_LEVEL    config  update  (value differs)
-  + NEW_KEY      secret  add
+  + NEW_KEY      secret  create
   = DB_PASSWORD  secret  present  (write-only, not compared)
   ! OLD_FLAG     config  remote only  (not in the local file)
-1 add · 1 update · 1 unchanged · 1 present (not compared) · 1 remote only · values never shown
+1 create · 1 update · 1 unchanged · 1 present (not compared) · 1 remote only · values never shown
 ```
 
 | Mark | Meaning |
 |------|---------|
-| `+ add` | In the local file only |
+| `+ create` | In the local file only. **v0.16.1**: it said `add`; `create` is the word `platform push` uses. `--format json` keeps `"add"` |
 | `~ update` | On both sides, and the values differ |
 | `= unchanged` | On both sides, and the same |
 | `= present` | A Secret on both sides: write-only, so not compared, and **not a difference** |
@@ -177,8 +179,8 @@ Vercel  prj_demo  development        local  .env.development
 |-----:|---------|
 | `0` | No differences |
 | `1` | There are differences |
-| `2` | Could not run: a bad flag, no token, no project, an unreadable file |
-| `10` | Vercel refused the token |
+| `2` | Could not run: a bad flag, no project, an unreadable file |
+| `10` | No token (**v0.16.1**; it was `2`), or Vercel refused the token |
 | `11` | The token may not read that project |
 | `13` | Vercel could not be reached |
 | `15` | Vercel failed, or the rate limit did not clear |
