@@ -3,7 +3,7 @@ title: "Installing evnx"
 section: getting-started
 order: 1
 publishedAt: "2024-03-15"
-updatedAt: "2026-11-12"
+updatedAt: "2026-12-05"
 excerpt: "Get evnx running on macOS, Linux, or Windows in under two minutes. Includes pre-commit hook setup."
 difficulty: beginner
 timeToComplete: "2 minutes"
@@ -45,7 +45,7 @@ The script:
 Pin a version, or choose the folder:
 
 ```bash
-curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.15.0 bash
+curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
 curl -fsSL https://evnx.dev/install.sh | EVNX_INSTALL_DIR="$HOME/bin" bash
 ```
 
@@ -150,7 +150,7 @@ writes into a mounted directory.
 Pin a version rather than tracking `latest` in a pipeline:
 
 ```bash
-docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.11.0 scan
+docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 scan
 ```
 
 In GitHub Actions the container form usually reads better than an install step:
@@ -158,7 +158,7 @@ In GitHub Actions the container form usually reads better than an install step:
 ```yaml
 - name: Scan for secrets
   run: |
-    docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.11.0 \
+    docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
       scan --severity high
 ```
 
@@ -210,37 +210,56 @@ that needs the flag, because it is the only one that compiles from source.
 evnx --version
 
 evnx --help
-# Usage: evnx [OPTIONS] <COMMAND>
-#
-# Commands:
-#   init         Interactive project setup — the template, .env and the .evnx.toml contract
-#   add          Add environment variables to existing .env files
-#   remove       Remove variables from the env file, and the template and contract too [aliases: rm]
-#   validate     Check .env against .env.example, find issues
-#   scan         Detect secrets that look real (AWS keys, tokens, etc.)
-#   diff         Compare two env files: keys missing or extra, and values between environments
-#   convert      Transform `.env` files into multiple output formats
-#   migrate      Move a .env into a secret manager: print the commands, or upload to GitHub
-#   sync         Keep .env and .env.example in sync
-#   template     Generate config files from templates
-#   backup       Create encrypted backup of .env
-#   restore      Restore from encrypted backup
-#   auth         Manage your evnx cloud account
-#   org          Manage organisations — billing and a directory
-#   vault        Manage encrypted vaults
-#   cloud        Sync encrypted .env files with evnx cloud.
-#   doctor       Check .env files, Git config, project structure, and security
-#   spec         Declare what each variable is: required, format, secret
-#   parse        List what evnx reads from a `.env`: line, key and flags, never a value
-#   run          Run a command with a `.env`'s variables in its environment
-#   commands     Every command this build has, and which features it was compiled with [aliases: surface]
-#   completions  Generate shell completions
-#   update       Show how to upgrade, and optionally whether a newer release exists
-#   help         Print this message or the help of the given subcommand(s)
 ```
 
-That is the 0.13.0 listing. `evnx commands` prints every subcommand as well, and which
-features your build was compiled with.
+```text
+Manage .env files — validation, secret scanning, and format conversion
+
+Usage: evnx [OPTIONS] <COMMAND>
+
+Local files:
+  init         Interactive project setup — the template, .env and the .evnx.toml contract
+  add          Add environment variables to existing .env files
+  set          Set one variable in the env file, in place
+  get          Print one variable's value, without sourcing the file
+  remove       Remove variables from the env file, and the template and contract too [aliases: rm]
+  validate     Check .env against .env.example, find issues
+  sync         Keep .env and .env.example in sync
+  align        Give .env files the template's sections, comments and key order, keeping their values
+  diff         Compare two env files: keys missing or extra, and values between environments
+  scan         Detect secrets that look real (AWS keys, tokens, etc.)
+  doctor       Check .env files, Git config, project structure, and security
+  config       Show every effective setting and where it came from
+
+Convert and run:
+  convert      Transform `.env` files into multiple output formats
+  template     Generate config files from templates
+  run          Run a command with a `.env`'s variables in its environment
+  migrate      Move a .env into a secret manager: print the commands, or upload to GitHub
+  parse        List what evnx reads from a `.env`: line, key and flags, never a value
+  spec         Declare what each variable is: required, format, secret
+  backup       Create encrypted backup of .env
+  restore      Restore from encrypted backup
+  undo         Put a file back as it was before evnx last changed it
+  history      List the copies evnx kept before changing a file: which file, which command, when
+
+Cloud:
+  auth         Manage your evnx cloud account
+  org          Manage organisations — billing and a directory
+  vault        Manage encrypted vaults
+  cloud        Sync encrypted .env files with evnx cloud
+  platform     Compare or sync .env with a hosting platform's variables (Vercel)
+
+This tool:
+  update       Show how to upgrade, and optionally whether a newer release exists
+  completions  Generate shell completions
+  commands     Every command this build has, and which features it was compiled with [aliases: surface]
+…
+```
+
+That is the 0.16.1 listing, from a build with every feature. A build without `cloud`,
+`migrate` or `backup` leaves those commands out. `evnx commands` prints every subcommand
+as well, and which features your build was compiled with.
 
 
 ---
@@ -312,30 +331,21 @@ secrets, run `evnx scan`.
 
 ## Install the Pre-commit Hook (Recommended)
 
-This is the most important step. The pre-commit hook runs `evnx scan` automatically before every `git commit`, blocking commits that contain secrets.
+This is the most important step. A pre-commit hook runs `evnx scan --staged` before every
+`git commit`: it scans what the commit records, and blocks the commit when a secret is in it.
 
-### Using pre-commit
+### Using pre-commit or prek
 
-Add to your `.pre-commit-config.yaml`:
+Use the hooks evnx ships. Add to your `.pre-commit-config.yaml`:
 
 ```yaml
 repos:
-  - repo: local
+  - repo: https://github.com/urwithajit9/evnx
+    rev: v0.16.1
     hooks:
-      - id: evnx-scan
-        name: evnx secret scan
-        entry: evnx scan
-        language: system
-        files: '\.env'
-        pass_filenames: false
+      - id: evnx-scan-installed   # secrets in the files being committed (the evnx on PATH)
+      - id: evnx-doctor           # .gitignore, permissions, .env syntax
 ```
-
-<Callout type="warning">
-Both hooks above used to pass `--exit-code`. **That flag does not exist** — the command
-failed with an argument error, so the hook blocked **every** commit, clean or not, while
-printing "secrets detected". `evnx scan` already exits non-zero when it reports something,
-which is all a hook needs.
-</Callout>
 
 Then install:
 
@@ -343,28 +353,46 @@ Then install:
 pre-commit install
 ```
 
-### Manual git hook
+`evnx-scan-installed` uses the evnx binary on `PATH`; `evnx-scan` is the same hook, built
+on first use. Both scan the files being committed, so a key pasted into source code is
+caught as well as one in an env file. Do not write a local hook with `entry: evnx scan`
+and `pass_filenames: false`: it scans the files on disk rather than what the commit
+records, and with `files: '\.env'` it runs only when an env file changes.
 
-```bash
-# Create the hook file
-cat > .git/hooks/pre-commit << 'EOF'
-#!/bin/bash
-evnx scan
-status=$?
-if [ "$status" -eq 1 ]; then
-  echo "evnx: secrets detected. Commit blocked."
-  exit 1
-elif [ "$status" -ne 0 ]; then
-  echo "evnx: the scan could not run (exit $status). Commit blocked."
-  exit "$status"
-fi
-EOF
+evnx 0.16.1 ships eleven hooks:
 
-chmod +x .git/hooks/pre-commit
+| Hook id | Runs | Guide |
+|---|---|---|
+| `evnx-scan`, `evnx-scan-installed` | `evnx scan` on the files being committed | [scan](/guides/commands/scan#block-commits) |
+| `evnx-scan-push` | `evnx scan --history` on the commits being pushed (pre-push) | [scan](/guides/commands/scan#block-commits) |
+| `evnx-doctor` | `evnx doctor --skip-without-env` | [doctor](/guides/commands/doctor) |
+| `evnx-validate` | `evnx validate --strict --skip-without-env` | [validate](/guides/commands/validate#as-a-pre-commit-hook) |
+| `evnx-align` | `evnx align --check --skip-without-env` (0.16.1) | [align](/guides/commands/align#as-a-pre-commit-hook) |
+| `evnx-diff` | `evnx diff --fail-on missing --skip-without-env` | [diff](/guides/commands/diff) |
+| `evnx-sync` | `evnx sync --check --direction forward --skip-without-env` | [sync](/guides/commands/sync) |
+| `evnx-sync-fix` | `evnx sync --yes --skip-without-env` (writes the template) | [sync](/guides/commands/sync) |
+| `evnx-spec-check` | `evnx spec check` | [spec](/guides/commands/spec#checking-it-evnx-spec-check) |
+
+The hooks with `--skip-without-env` skip a fresh clone that has no `.env`.
+
+### Without a hook manager
+
+`evnx scan hook install` writes the git hook for you:
+
+```console
+$ evnx scan hook install
+✓ /…/.git/hooks/pre-commit runs `evnx scan --staged` before every commit
 ```
 
+The hook blocks the commit when secrets are staged, when the scan cannot run, and when
+evnx is not on `PATH`. `git config hooks.evnx-scan false` turns it off, and
+`evnx scan hook uninstall` removes it. See
+[Staged scans and the pre-commit hook](/guides/commands/scan#staged-scans-and-the-pre-commit-hook).
+
 <Callout type="warning" title="Team setup">
-The `.pre-commit-config.yaml` approach is better for teams — it's committed to the repo, so every developer gets the hook automatically when they run `pre-commit install`.
+`.git/hooks/` is not committed, so each developer runs `evnx scan hook install` once. The
+`.pre-commit-config.yaml` approach is committed to the repo, so every developer gets the
+hook when they run `pre-commit install`.
 </Callout>
 
 ---
