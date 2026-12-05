@@ -78,7 +78,7 @@ evnx sync [OPTIONS]
 | `--naming-policy <P>` | `warn` | `warn`, `error` or `ignore` for names that are not `UPPER_SNAKE_CASE`; defaults to `[sync] naming_policy` in `.evnx.toml` |
 | `--prune` | off | **v0.14.0+** — remove from the template the names no environment file has. A mode of its own: see [`--prune`](#--prune-remove-stale-names-from-the-template) |
 | `-v`, `--verbose` | off | More detail |
-| `-q`, `--quiet` | off | Print nothing on success; findings, warnings and errors still print |
+| `-q`, `--quiet` | off | Print nothing on success; findings, warnings and errors still print. **v0.16.1**: a successful write prints nothing (it printed the "Variables to Add" and "Missing Variables" boxes); under `--check` they still print, since there they are the finding |
 | `--no-color` | off | Plain output (as does `NO_COLOR`) |
 
 <Callout type="info">
@@ -470,6 +470,39 @@ OPTIONAL_CONFIG=YOUR_VALUE_HERE
 NEW_SERVICE_URL=https://analytics.example.com
 ```
 
+**v0.16.1**: a name with a `# NAME=` placeholder in `.env` (what
+[`evnx align`](/guides/commands/align#keys-the-file-lacks) writes for a name the file lacks)
+is filled where it stands. Only the other names go under `# Added by evnx sync`, and the
+heading is left out when nothing is appended. With a template of `HOST`, `REDIS_URL` and
+`LOG_LEVEL`, and this `.env`:
+
+```text
+HOST=db
+# REDIS_URL=
+```
+
+`evnx sync --direction reverse --yes` leaves:
+
+```text
+HOST=db
+REDIS_URL=redis://localhost:6379
+
+# Added by evnx sync
+LOG_LEVEL=info
+```
+
+Reverse keeps a `.bak` of the `.env` it changes (**v0.16.1**), listed by
+[`evnx history`](/guides/commands/history), so [`evnx undo .env`](/guides/commands/undo)
+reverts only this change:
+
+```console
+$ evnx history
+  FILE  COMMAND  WHEN              COPY
+  .env  sync     2026-12-05 19:40  .env.bak
+
+  Put one back: evnx undo FILE   Delete the copies: evnx undo --clear
+```
+
 ### The contract is a source too
 
 When the project has a [contract](/guides/commands/spec), reverse adds the names
@@ -660,7 +693,10 @@ first; only the record was missing.
   ```
 
 - A new `.env` is created `0600`, a new `.env.example` `0644`. An existing file keeps
-  the mode you gave it.
+  the mode you gave it. **v0.16.1**: a file with no write bit is refused before anything
+  is written: `Error: .env is read-only, so nothing was changed` (exit `2`).
+- **v0.16.1**: a file with Windows line endings stays CRLF. The lines sync adds used to end
+  in LF, and `evnx align` then refused the file for mixed line endings.
 - Every write goes to a temporary file beside the target and is renamed into place, so
   an interrupted run leaves the old file intact.
 - A symlink is written through to its target, and the link stays:
@@ -672,8 +708,8 @@ first; only the record was missing.
 ## Backups: one `.bak` per file
 
 **v0.14.0+** — Every command that keeps the file it replaces as `<file>.bak` keeps exactly
-one: `platform pull`, `cloud pull`, `restore`, `diff --interactive`, `validate --fix` and
-`remove`. The copy is **replaced on each write**; it no longer becomes `.bak.2`, `.bak.3`
+one: `platform pull`, `cloud pull`, `restore`, `diff --interactive`, `validate --fix`,
+`remove`, `set` and `align`, and from **v0.16.1** `add` and `sync --direction reverse`. The copy is **replaced on each write**; it no longer becomes `.bak.2`, `.bak.3`
 and so on.
 
 ```text
@@ -691,7 +727,7 @@ and so on.
 - **The backup is the previous state, not the original.** Because it is replaced, a second
   edit in a row leaves a copy of the first edit's result.
 
-`sync` writes the template without a `.bak` of its own, and `--prune` keeps none: the template is committed.
+`sync` writes the template without a `.bak` of its own, and `--prune` keeps none: the template is committed. The `.env` that reverse changes does get one (**v0.16.1**).
 
 ---
 
