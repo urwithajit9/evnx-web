@@ -70,7 +70,7 @@ evnx run -- sh -c 'psql "$DATABASE_URL" < schema.sql'
 | `--no-mask` | see below | Never mask the output. Conflicts with `--mask` |
 | `--allow-unsafe-names` | off | Inject names that make a program load or run other code (below) |
 | `--verbose`, `-v` | off | Name the variables injected, and what was replaced (names only) |
-| `-q`, `--quiet` | off | Hide the notes and warnings evnx adds on stderr |
+| `-q`, `--quiet` | off | Hide the notes evnx adds on stderr. **v0.16.1**: warnings, such as the one about proxy and certificate names, still print |
 
 ---
 
@@ -136,7 +136,8 @@ The check also applies to names kept by `--prefer env`.
 - **Proxy and certificate names** run as before, with one warning on stderr that names
   them and never their values: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`,
   `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`,
-  `NODE_EXTRA_CA_CERTS` and their lower-case forms. `-q` hides it.
+  `NODE_EXTRA_CA_CERTS` and their lower-case forms. **v0.16.1**: `-q` keeps it, as `-q`
+  keeps every warning (0.16.0 hid it).
 
 ```text
 ! HTTPS_PROXY set proxy or certificate settings: the command's traffic may go through another host or trust other authorities
@@ -193,6 +194,19 @@ Error: --include/--exclude left nothing to inject — all 12 variable(s) were fi
 evnx run -- sh -c 'exit 7'; echo $?      # 7
 ```
 
+**v0.16.1**: with masking on, a background process the command started
+(`sh -c 'server &'`) used to keep the output pipes open, and evnx waited for it after the
+command had exited or been stopped by a forwarded `SIGTERM`, so a cancelled CI job kept
+running. evnx now copies what the command wrote and exits with its status:
+
+```console
+$ evnx run --mask -- sh -c 'sleep 30 & echo started; exit 3'; echo $?
+started
+3
+```
+
+That returns at once.
+
 A command killed by a signal exits **128+n**, where n is the signal (a `SIGTERM` is `143`),
 and evnx prints a note on stderr (not under `-q`):
 
@@ -213,7 +227,7 @@ Error: no such command: nope-cmd
 | Platform and mode | What happens to the terminal and signals |
 |---|---|
 | Unix, **not masking** | The command **replaces evnx** (`exec`): signals, the terminal and the exit status are the command's own, and evnx's copy of the secrets is gone while it runs |
-| Unix, **masking** | evnx stays to filter the output and passes `SIGTERM`, `SIGHUP`, `SIGQUIT` and `SIGINT` to the command (not to what it starts), then exits with its code, or 128+n |
+| Unix, **masking** | evnx stays to filter the output and passes `SIGTERM`, `SIGHUP`, `SIGQUIT` and `SIGINT` to the command (not to what it starts), then exits with its code, or 128+n. **v0.16.1**: it exits when the command does, even if a background process the command started still holds the output open |
 | Windows | evnx spawns the command and waits. **No signal forwarding and no job object**: the command can outlive evnx when the console closes. Its exit code is passed through |
 
 With masking, a terminal Ctrl-C reaches the command twice (once from the terminal, once from

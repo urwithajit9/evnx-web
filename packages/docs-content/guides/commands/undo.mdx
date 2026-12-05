@@ -15,8 +15,12 @@ draft: false
 ---
 
 `evnx undo` puts a file back as it was before evnx last changed it. Commands such as
-[`remove`](/guides/commands/remove), [`validate --fix`](/guides/commands/validate) and
-[`align`](/guides/commands/align) keep the old text as `<file>.bak` first; `undo` brings it back.
+[`remove`](/guides/commands/remove), [`validate --fix`](/guides/commands/validate),
+[`align`](/guides/commands/align), [`set`](/guides/commands/set), and from **v0.16.1**
+[`add`](/guides/commands/add) and [`sync --direction reverse`](/guides/commands/sync) keep the old
+text as `<file>.bak` first; `undo` brings it back. Before 0.16.1, `add` and `sync` kept no
+copy, so `undo` after them went back to the copy from an earlier `set`, dropping every name
+added since.
 **v0.15.0+**.
 
 It **swaps** the file and its copy. The file gets the old text, and the copy gets what the file
