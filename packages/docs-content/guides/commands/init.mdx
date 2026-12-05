@@ -3,7 +3,7 @@ section: "commands"
 order: 1
 title: "evnx init"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-27"
+updatedAt: "2026-12-05"
 excerpt: "Reference documentation for the evnx init command: modes, options, and project setup."
 difficulty: "beginner"
 timeToComplete: "3 minutes"
@@ -174,6 +174,56 @@ browser SDK, and the Stripe component carries a secret key. A Stripe backend has
 `stripe` package. `pom.xml` and Gradle files are not read; name a Spring Boot stack
 with `--with spring_boot`.
 
+### Python projects
+
+**v0.16.1**:
+
+- PostgreSQL is detected from psycopg 3 (`psycopg`, `psycopg[binary]`, `psycopg-binary`,
+  `psycopg-pool`) as well as `psycopg2` and `asyncpg`; MySQL from `mysqlclient`,
+  `pymysql`, `aiomysql` and `asyncmy`.
+- In `pyproject.toml`, `init` also reads `[project.optional-dependencies]`,
+  `[dependency-groups]`, Poetry's `dev-dependencies` and
+  `[tool.poetry.group.*.dependencies]`.
+- Names are compared as PyPI compares them: `Psycopg_Pool` is `psycopg-pool`.
+- SQLAlchemy with no driver proposes no database, and says so in one line.
+
+```toml
+# pyproject.toml
+[project]
+name = "shop"
+dependencies = ["fastapi", "Psycopg_Pool>=3.2"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[project.optional-dependencies]
+cache = ["redis"]
+```
+
+```console
+$ evnx init --detect --yes
+
+  evnx init  Set up environment variables for your project
+
+
+  Detected
+  ✓  FastAPI / Flask        fastapi                 pyproject.toml
+  ✓  PostgreSQL             psycopg-pool            pyproject.toml
+  ✓  Redis                  redis                   pyproject.toml
+
+  15 variables from 3 components
+…
+```
+
+With `sqlalchemy` and `fastapi` in `requirements.txt` and no driver:
+
+```text
+  ·  SQLAlchemy with no PostgreSQL or MySQL driver in the dependencies (psycopg, asyncpg, pymysql…), so no database is proposed
+
+  Detected
+  ✓  FastAPI / Flask        fastapi                 requirements.txt
+```
+
 <Callout type="warning">
 **Detection is a heuristic, and it proposes rather than applies.** A `stripe`
 dependency in a test fixture looks exactly like one in a checkout flow, and the
@@ -224,9 +274,69 @@ It recognises direct reads in any source file: `process.env.X`, `env::var("X")`,
 `os.environ["X"]`, `os.Getenv("X")`, `ENV["X"]`, `env("X")`, and since 0.10.1
 `import.meta.env.X` (Vite, Astro, SvelteKit), `Deno.env.get("X")` and `Bun.env.X`.
 It also reads quoted names in config files (`config.*`, `settings.*`, `env.*` …).
+A name ending in `_` is never proposed (**v0.16.1**): `process.env.MYAPP_` or an
+`env_prefix="MYAPP_"` is a prefix, not a variable.
 `.vue`, `.svelte` and `.astro` files are scanned for direct reads only, so a label in
 the markup is never mistaken for a variable. Directory symlinks are not followed, and
 the scan stops at 5,000 files with a warning (then nothing is called unused).
+
+### pydantic-settings
+
+**v0.16.1**. A field of a `class Settings(BaseSettings)` is proposed as the variable
+pydantic reads:
+
+- `database_url: str` is `DATABASE_URL`, with the `env_prefix` from
+  `model_config = SettingsConfigDict(...)` or `class Config` in front;
+- an `alias=` or `validation_alias=` is used as written, and each name of an
+  `AliasChoices("A", "B")` is proposed as optional, since pydantic needs only one;
+- under `case_sensitive=True` the name is kept as written;
+- a field with a default (`= None`, `= False`, `Field(default=...)`) is optional;
+- methods, nested classes, `ClassVar` and private `_fields` are skipped.
+
+```python
+# app/settings.py
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="SHOP_")
+
+    database_url: str
+    redis_url: str = "redis://localhost:6379/0"
+    debug: bool = False
+    stripe_key: str = Field(validation_alias="STRIPE_SECRET_KEY")
+    sentry_dsn: str | None = Field(default=None, validation_alias=AliasChoices("SENTRY_DSN", "SHOP_SENTRY"))
+    _cache: dict = {}
+    version: ClassVar[str] = "1"
+
+    def url(self) -> str:
+        return self.database_url
+```
+
+```console
+$ evnx init --from-source --yes
+
+  evnx init  Set up environment variables for your project
+
+
+  scanned 1 source file
+
+  6 variables read by the code
+     SENTRY_DSN                   app/settings.py:13
+     SHOP_DATABASE_URL            app/settings.py:9
+     SHOP_DEBUG                   app/settings.py:11
+     SHOP_REDIS_URL               app/settings.py:10
+     SHOP_SENTRY                  app/settings.py:13
+     STRIPE_SECRET_KEY            app/settings.py:12
+
+  0 already in .env.example  ·  6 new
+✓ Added 6 variables from the source
+✓ Created .env from .env.example
+✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 6 names from .env.example → .evnx.toml (1 secret, 0 with a format)
+```
+
+In `.evnx.toml`, `SHOP_DATABASE_URL` is `required = true` and the fields with a
+default are `required = false`. An optional variable left empty in `.env` passes
+`evnx validate` (**v0.16.1**). Before 0.16.1 `--from-source` found nothing in such a
+class.
 
 <Callout type="warning">
 Variables consumed entirely inside a library — `RUST_LOG` reaching
@@ -337,9 +447,9 @@ evnx init --from-source
 | File | Purpose | Overwrite behavior |
 |------|---------|-------------------|
 | `.env.example` | Team template with placeholders + docs | The project's template is `[defaults] example` from `.evnx.toml` if set, else whichever of `.env.example`, `.env.sample` or `.env.template` exists. `--yes` alone **keeps** it. `--with` / `--blueprint` over it is **refused** (`--force` replaces it). Interactively you are asked; if you keep yours, init offers to create `.env` from it |
-| `.env` | Local secrets (gitignored), mode `0600` | Created from the template if missing. With a stack, names it lacks are appended (`✓ Added 5 variables to .env; the values already there are kept`). **Never** overwritten, even with `--force` |
+| `.env` | Local secrets (gitignored), mode `0600` | Created from the template if missing, with the template's comment lines (**v0.16.1**; an older `init` wrote `# (required - must be set)` lines of its own), so a new project passes `evnx align --check`. With a stack, names it lacks are appended (`✓ Added 5 variables to .env; the values already there are kept`). **Never** overwritten, even with `--force` |
 | `.gitignore` | Appends `.env*` with the template family exempted | Appends if missing |
-| `.evnx.toml` | The variable contract, **v0.10.16+** | Created on every run: the variables init set up go into `[vars]` (`✓ created .evnx.toml with 5 variable(s) in [vars]`), or an empty `[vars]` for blank files, so that `evnx add` records into it. Commit it with `.env.example` |
+| `.evnx.toml` | The variable contract, **v0.10.16+** | Created on every run: the variables init set up go into `[vars]` (`✓ created .evnx.toml with 5 variable(s) in [vars]`), or an empty `[vars]` for blank files, so that `evnx add` records into it. **v0.16.1**: each table lists the fields it does not set as commented [suggestions](/guides/commands/spec#field-suggestions) (off with `[spec] hints = false`). Commit it with `.env.example` |
 
 The exact block written:
 
