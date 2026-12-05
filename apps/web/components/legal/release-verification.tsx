@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CodeFrame } from "@evnx/mdx/code-frame";
+import { EVNX_VERSION } from "@evnx/config";
 
 /**
  * Release verification on /security: the checksum, the build attestation and,
@@ -56,7 +57,7 @@ export function ReleaseVerification() {
           also carries a signed CycloneDX 1.5 software bill of materials, <code>evnx-&lt;version&gt;.cdx.json</code>,
           with its own <code>.sha256</code>: every crate in the build, with the same attestation as the
           binaries. Replace <code>&lt;version&gt;</code> with the release you downloaded, for example{" "}
-          <code>0.15.0</code>.
+          <code>{EVNX_VERSION}</code>.
         </p>
 
         <h3 className="font-serif text-xl font-bold mb-3 mt-8">The archive</h3>
