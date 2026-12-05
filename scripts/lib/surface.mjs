@@ -177,6 +177,8 @@ export function index(surface) {
     for (const a of c.args ?? []) {
       if (a.long) set.add(`--${a.long}`);
       if (a.short) set.add(`-${a.short}`);
+      // evnx 0.16.1+: other `--long` spellings clap accepts (`spec init --dry-run`).
+      for (const l of a.long_aliases ?? []) set.add(`--${l}`);
     }
     flagsOf.set(c.path.join(" "), set);
   }
