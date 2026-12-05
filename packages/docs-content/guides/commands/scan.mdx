@@ -3,19 +3,41 @@ title: "evnx scan"
 section: commands
 order: 5
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-05"
 excerpt: "Scan a project or its git history for secrets: 70 built-in provider rules, names checked in .env, YAML, JSON and TOML, values decoded from base64 and hex, severity separate from confidence, allow markers, a baseline for existing findings, and pre-commit and pre-push hooks. JSON, SARIF and GitHub annotation output."
 difficulty: beginner
 timeToComplete: "15 minutes"
 tags: ["scan", "secrets", "ci-cd", "sarif", "github-actions", "baseline", "pre-commit", "evnx"]
 commands: ["backup", "init", "scan", "scan hook", "scan hook install", "scan hook status", "scan hook uninstall", "scan rules", "scan rules add", "scan rules list", "scan rules new", "scan rules test", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
 ---
 
 `evnx scan` finds values that look like real secrets — provider keys, tokens, private keys, passwords in connection strings — before they leave your machine. A folder scan reads every file, not only `.env`, and in a git repository it counts what git would commit. It is built for pre-commit hooks, pre-push hooks and CI, and it never touches the network. Outputs on this page are from evnx 0.14.0 to 0.16.0; every section that changed in 0.16.0 was re-run on 0.16.0.
+
+---
+
+## Upgrading to 0.16.1
+
+<Callout type="info" title="What changed in 0.16.1">
+No rule was added. A scan can report **one more finding** where a second key sat right below
+a line with an `evnx:allow` marker at its end, and a URL such as `redis://:PASSWORD@host` is
+now found.
+
+| What changed | What to do |
+|---|---|
+| **An `evnx:allow` marker at the end of a line covers that line only.** It used to cover the next line too. A marker on a line of its own still covers the line below it | A key below a test key is now reported: fix it, or mark it. See [Allow markers](#allow-markers-one-rule-one-line-one-reason) |
+| **`--update-baseline` on a narrower run keeps accepted findings** (one path, `--severity`, `--confidence`, `--staged`, `--history`) | Nothing. See [A baseline](#a-baseline-for-findings-you-already-have) |
+| **Baselines and SARIF name files from the project root**, however the path was typed | A baseline written at the root now works from a subfolder |
+| **Next steps fit where the file is**: no `git filter-repo` outside a repository, `--replace-text` for a source file, no force push without a remote | A script that read the next steps must read the new lines. See [Pretty](#pretty-default) |
+| **A private-key header with a short body** is medium confidence | `--confidence high` gates no longer fail on it |
+| **A percent-encoded value that holds a key** is reported once, not twice | — |
+| **`--staged <path>`** with a path that does not exist and that git does not know exits `2` | A typo no longer passes a gate |
+| **`--history` with no commit yet** exits `0`: `no commits yet, nothing scanned` | — |
+| **Folder walks skip `.mypy_cache`, `.pytest_cache`, `.ruff_cache` and `.tox`**, like `__pycache__` | `--include-dir NAME` walks one |
+</Callout>
 
 ---
 
@@ -526,14 +548,14 @@ evnx scan
 
 Next steps:
   1. Revoke or rotate the keys in ./deploy.py — assume they are compromised
-  2. Remove them from history: git filter-repo --path deploy.py --invert-paths
+  2. Remove the keys from the history of deploy.py: git filter-repo --replace-text keys.txt, with one line per key in keys.txt: <the key>==>REMOVED
   3. Force push, after coordinating with everyone who has a clone
   4. Check ./config/settings.yml and ./tests/conftest.py: it is committed, but only a variable name, an entropy guess or a lower-confidence match flagged it, so it may not be a secret
   5. ./tests/conftest.py is in a test folder, where sample values are usual
   6. Not a secret: mark its line evnx:allow <rule-id> reason=used-in-tests (or false-positive), or accept it with evnx scan --update-baseline
   7. If one is a real secret, revoke or rotate it: it is in git history
   8. Unstage ./encoded.env and ./staged.toml: git restore --staged encoded.env staged.toml (git rm --cached encoded.env staged.toml before the first commit). No commit holds them, so there is no history to rewrite
-  9. Keep ./encoded.env out of commits: values belong there, so leave it git-ignored
+  9. Keep ./encoded.env out of commits: values belong there, so make sure .gitignore covers it
   10. Before you stage ./staged.toml again, move the values into .env (or another file git ignores), read at run time
   11. If a key was shared another way (copied, sent, pushed from another clone), rotate it
 ```
@@ -549,9 +571,10 @@ The "Next steps" follow git and what matched (**v0.16.0**):
 
 | The finding is | Next steps |
 |---|---|
-| In a file a commit holds (or outside a repository), matched by its value by a format rule with high confidence | Revoke, `git filter-repo`, force push. Only these files are named in the rewrite steps |
+| In a file a commit holds, matched by its value by a format rule with high confidence | Revoke, then remove the key from history. **v0.16.1**: a source file such as `deploy.py` keeps its history and loses the key (`git filter-repo --replace-text`); an env file or a key file is removed whole (`--path … --invert-paths`). Then force push, or, in a repository with no remote, `This repository has no remote, so no force push is needed`. Only these files are named in the rewrite steps |
+| Outside a git repository | **v0.16.1**: revoke, and `If these files are in a git repository elsewhere, remove the keys from its history there`. No `git filter-repo` or force push |
 | In a committed file, but flagged by a variable name, by entropy or with lower confidence | "Check `<file>`", with how to accept it if it is not a secret, and a note when it is in a test folder |
-| In a file that is staged but in no commit (a hook blocked the commit, or there are no commits yet) | "Unstage `<file>`: git restore --staged …" (`git rm --cached` before the first commit), then move the values into `.env`; rotate only if the key was shared another way |
+| In a file that is staged but in no commit (a hook blocked the commit, or there are no commits yet) | "Unstage `<file>`: git restore --staged …" (`git rm --cached` before the first commit), then move the values into `.env`; rotate only if the key was shared another way. **v0.16.1**: for a staged env file, "make sure .gitignore covers it" |
 | In a file git ignores and does not track | Nothing was committed |
 
 ### JSON
@@ -694,6 +717,11 @@ code scanning shows existing alerts as belonging to new rules once.
 
 Findings appear in **Security → Code scanning alerts**.
 
+**v0.16.1**: SARIF names each file from the project root (`app.env`, not `../app.env` or
+`./app.env`), so an alert stays the same alert whichever folder the scan ran from. Its
+fingerprints are unchanged for a scan run at the root. In JSON, `file` and `location` still
+show the path as typed.
+
 ### GitHub Actions annotations
 
 ```bash
@@ -741,6 +769,41 @@ $ evnx scan docs
 There is no marker that silences every rule on a line, on purpose. Allowed findings do not
 count toward the exit code.
 
+**v0.16.1**: a marker at the **end** of a line covers that line only. It used to cover the
+next line as well, so a real key right below a test key was not reported. A marker on a
+line of its own still covers the line below it:
+
+```python
+# config.py
+test_key = "AKIA…"  # evnx:allow aws-access-key — used-in-tests fixture
+prod_key = "AKIA…"
+```
+
+```text
+$ evnx scan config.py
+
+  evnx scan  Checking for exposed secrets
+
+  · not a git repository: git-ignore rules do not apply, every file is reported
+  scanning config.py
+
+  ✗  AWS Access Key                              critical
+     config.py:2  AKIA…GF
+     !  matches a live key format, not a placeholder
+     →  revoke at https://console.aws.amazon.com/iam
+
+  1 finding  ·  1 critical
+  ·  1 allowed inline — not counted; -v lists them
+
+
+Next steps:
+  1. Revoke or rotate the keys above — assume they are compromised
+  2. If these files are in a git repository elsewhere, remove the keys from its history there
+```
+
+A marker's warning (no reason, an unknown reason code) is printed once, with the marker's
+own line number.
+
 ---
 
 ## A baseline for findings you already have
@@ -787,7 +850,27 @@ $ evnx scan
 A new secret fails the run as it should. `-v` lists every known finding, so the cleanup
 list stays visible. When you fix one it stops matching; run `--update-baseline` again to
 prune it. `.evnx/baseline.json` is found beside the `.evnx.toml` in force, so a scan from a
-subfolder uses the project's.
+subfolder uses the project's. **v0.16.1**: with no `.evnx.toml`, it is found at the top of
+the git repository, not in the current folder, and fingerprints name files from that
+root, so `cd sub && evnx scan ..` matches a baseline written at the root.
+
+**v0.16.1**: `--update-baseline` on a narrower run keeps what it did not look at. Run on one
+path, with `--severity` or `--confidence`, with `--staged` or with `--history`, it used to
+replace the whole baseline with what that run saw, and the next full scan failed on
+findings already accepted. An entry is now removed only when the run read its file with no
+severity or confidence floor and did not find it, or when the file is gone. The line says
+what happened:
+
+```text
+$ evnx scan config --update-baseline
+
+  evnx scan  Checking for exposed secrets
+
+✓ wrote .evnx/baseline.json: 3 entries (0 added, 0 removed, 2 kept from outside this run's scope); they are reported as known from now on
+```
+
+When one value sits on several lines, it also says so: `3 findings, 2 unique (1 duplicate
+fingerprint)`.
 
 Use the baseline for "we know, we will fix it" and an allow marker for "this is
 intentional". The recommended order for a repository that already has findings is in
@@ -874,16 +957,16 @@ $ evnx scan --history
   scanning .gitignore, config/settings.yml, deploy.py and 1 other file
 
   ✗  Sensitive config key: password              high
-     config/settings.yml@ec11387:3 (app.db.password)  <24 chars>
+     config/settings.yml@0a34dba:3 (app.db.password)  <24 chars>
      ·  flagged by variable name — the value was not checked
 
   ✗  AWS Access Key                              critical
-     deploy.py@ec11387:1  AKIA…TU
+     deploy.py@0a34dba:1  AKIA…TU
      !  matches a live key format, not a placeholder
      →  revoke at https://console.aws.amazon.com/iam
 
   ✗  Sensitive config key: API_TOKEN             high, medium confidence
-     tests/conftest.py@ec11387:1 (API_TOKEN)  <32 chars>
+     tests/conftest.py@0a34dba:1 (API_TOKEN)  <32 chars>
      ·  flagged by variable name — the value was not checked
 
   3 findings  ·  1 critical  ·  2 high
@@ -891,7 +974,7 @@ $ evnx scan --history
 
 Next steps:
   1. Revoke or rotate the keys in deploy.py — assume they are compromised
-  2. Remove them from history: git filter-repo --path deploy.py --invert-paths
+  2. Remove the keys from the history of deploy.py: git filter-repo --replace-text keys.txt, with one line per key in keys.txt: <the key>==>REMOVED
   3. Force push, after coordinating with everyone who has a clone
   4. Check config/settings.yml and tests/conftest.py: it is committed, but only a variable name, an entropy guess or a lower-confidence match flagged it, so it may not be a secret
   5. tests/conftest.py is in a test folder, where sample values are usual
@@ -901,7 +984,18 @@ Next steps:
 
 The baseline and allow markers apply as for any scan. Under `--format json` a finding
 carries `commit`, `blob`, `commit_time` and `"git": "history"`. Outside a repository
-`--history` exits 2.
+`--history` exits 2. **v0.16.1**: in a repository with no commit yet it says so and exits
+`0` (it was git's `ambiguous argument 'HEAD'` and exit `2`):
+
+```text
+$ evnx scan --history
+
+  evnx scan  Checking history: HEAD
+
+✓ no commits yet, nothing scanned
+```
+
+The `scanning` line names a file changed in several commits once.
 
 ### Reruns read only new commits
 
@@ -1016,7 +1110,7 @@ only read:
 $ evnx scan hook status
 not installed: .git/hooks/pre-commit
 .pre-commit-config.yaml runs evnx-scan (rev v0.11.0), but no manager has installed the git hook: run `pre-commit install` (or `prek install`)
-rev v0.11.0 is older than this evnx (0.16.0): set rev: v0.16.0 in .pre-commit-config.yaml
+rev v0.11.0 is older than this evnx (0.16.1): set rev: v0.16.1 in .pre-commit-config.yaml
 ```
 
 Once `pre-commit install` (or `prek install`) has written the git hook:
@@ -1024,13 +1118,13 @@ Once `pre-commit install` (or `prek install`) has written the git hook:
 ```text
 $ evnx scan hook status
 installed through pre-commit: .pre-commit-config.yaml runs evnx-scan (rev v0.11.0), from .git/hooks/pre-commit
-rev v0.11.0 is older than this evnx (0.16.0): set rev: v0.16.0 in .pre-commit-config.yaml
+rev v0.11.0 is older than this evnx (0.16.1): set rev: v0.16.1 in .pre-commit-config.yaml
 
 $ evnx scan hook install
 Error: pre-commit manages .git/hooks/pre-commit; two managers on one hook fight. Add evnx to .pre-commit-config.yaml instead (prek reads the same file):
 
 - repo: https://github.com/urwithajit9/evnx
-  rev: v0.16.0
+  rev: v0.16.1
   hooks:
     - id: evnx-scan-installed
 
@@ -1397,7 +1491,7 @@ setup through the repository:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.0
+    rev: v0.16.1
     hooks:
       - id: evnx-scan-installed   # the evnx on PATH; no first-run build (v0.13.0+)
       - id: evnx-scan-push        # scans the commits being pushed (v0.16.0)
@@ -1600,9 +1694,9 @@ Rule files and the baseline are not `[scan]` keys: they live in `.evnx/rules/` a
 
 | Code | Meaning |
 |------|---------|
-| `0` | Clean: nothing new at or above `--severity` and `--confidence` in files git would commit; or nothing staged; or `--update-baseline` wrote the baseline; or `--exit-zero` was set |
+| `0` | Clean: nothing new at or above `--severity` and `--confidence` in files git would commit; or nothing staged; or `--history` in a repository with no commit yet (**v0.16.1**); or `--update-baseline` wrote the baseline; or `--exit-zero` was set |
 | `1` | Findings reported, or a file that could not be read |
-| `2` | The scan could not be completed, so there is no verdict: a bad path or flag, a broken config, a policy that the config conflicts with or a missing policy file, `--strict` with an unknown key, a pattern that does not compile, an unknown `--category`, a pack that no longer matches `.evnx/rules.lock`, empty stdin, `--staged` or `--history` outside a repository |
+| `2` | The scan could not be completed, so there is no verdict: a bad path or flag, a broken config, a policy that the config conflicts with or a missing policy file, `--strict` with an unknown key, a pattern that does not compile, an unknown `--category`, a pack that no longer matches `.evnx/rules.lock`, empty stdin, `--staged` or `--history` outside a repository, `--staged <path>` with a path that does not exist and that git does not know (**v0.16.1**) |
 
 **`2` is not a louder `1`.** "I found nothing" and "I could not look" are different
 answers. Allowed and known findings do not count toward the exit code.
