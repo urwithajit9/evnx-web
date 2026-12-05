@@ -3,13 +3,13 @@ title: "evnx validate"
 section: commands
 order: 4
 publishedAt: "2026-03-09"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-05"
 excerpt: "Reference for evnx validate: check .env against .env.example and the [vars] contract, catch missing, placeholder, weak and misformatted values, and fix what can be fixed."
 difficulty: beginner
 timeToComplete: "10 minutes"
 tags: ["validate", "env", "ci-cd", "configuration", "evnx"]
 commands: ["add custom", "convert", "doctor", "parse", "platform", "remove", "run", "scan", "set", "spec init", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -35,6 +35,7 @@ evnx validate [OPTIONS]
 | `--input-format <FORMAT>` | `dotenv` | **v0.12.0+** — `dotenv` or `json`: how to read `--env`. Never guessed |
 | `--env-name <NAME>` | — | Check `.env.<NAME>` instead. Conflicts with `--env`. A name whose file does not exist is exit `2`, listing the environments that do |
 | `--example <PATH>` | `.env.example`, or `[defaults] example` | The template to compare against |
+| `--skip-without-env` | off | **v0.16.1** — with no env file, say so and exit `0` instead of `2`. For pre-commit hooks; not for CI. See [As a pre-commit hook](#as-a-pre-commit-hook) |
 | `--strict` | off, or `[validate] strict` | Also report variables that are set but not declared, as warnings. Measured against `.env.example`, or against `[vars]` when there is a contract |
 | `--no-formats` | off, or `[validate] validate_formats = false` | **v0.15.0** — turn the URL, port and email checks off. They are on by default, as warnings ([below](#format-checks-are-on-by-default)) |
 | `--validate-formats` | — | Still accepted since v0.15.0, and changes nothing: the checks are already on |
@@ -126,14 +127,14 @@ see [Optional variables](#optional-variables).
 |------|---------|
 | `0` | No errors. Warnings alone exit `0`, unless `--fail-on warning` |
 | `1` | At least one error, or a warning under `--fail-on warning`, or (after `--fix`) a variable that still needs your input |
-| `2` | No verdict: evnx could not finish. A missing env file, template or `--env-name` file, an unknown `--ignore` type, `--fail-on` level or `--format`, `--rotate-weak-secrets` without `--fix` |
+| `2` | No verdict: evnx could not finish. A missing env file (exit `0` with `--skip-without-env`), template or `--env-name` file, an unknown `--ignore` type, `--fail-on` level or `--format`, `--rotate-weak-secrets` without `--fix` |
 
 `--exit-zero` turns `1` into `0`. It never turns `2` into `0`: "I found nothing" and
 "I could not look" are different answers.
 
 ```console
 $ evnx validate --ignore boolean_traps
-Error: unknown issue type 'boolean_traps' — expected one of: missing_variable, extra_variable, placeholder_value, boolean_trap, weak_secret, localhost_in_docker, invalid_url, invalid_port, invalid_email, format_mismatch, duplicate_key, unknown_spec_key, unknown_environment, env_not_ignored, env_tracked, reader_mismatch, lone_carriage_return, nul_byte, forward_reference, not_shell_name, partial_presence, public_secret
+Error: unknown issue type 'boolean_traps' — expected one of: missing_variable, extra_variable, placeholder_value, boolean_trap, weak_secret, localhost_in_docker, invalid_url, invalid_port, invalid_email, format_mismatch, duplicate_key, unknown_spec_key, unknown_environment, env_not_ignored, env_tracked, reader_mismatch, lone_carriage_return, nul_byte, forward_reference, not_shell_name, partial_presence, public_secret, public_secret_name
 
 No verdict: evnx did not finish. This is not a clean result.
 ```
@@ -169,6 +170,52 @@ Before 0.12.0 only the first was named. A file with one problem prints exactly w
 did before. The lines are named, never quoted, so a value cannot leak through the error.
 [`evnx parse`](/guides/commands/parse) lists the same problems and still shows the keys
 it could read.
+
+---
+
+## As a pre-commit hook
+
+The `evnx-validate` hook in the evnx repository runs
+`evnx validate --strict --skip-without-env`:
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/urwithajit9/evnx
+    rev: v0.16.1
+    hooks:
+      - id: evnx-validate
+```
+
+Its file filter also matches `.env.example`. In a fresh clone there is a template and no
+`.env`, and a missing env file is exit `2`, so before **v0.16.1** committing the template
+blocked a new contributor's first commit. With `--skip-without-env` evnx says it skipped
+and exits `0`:
+
+```console
+$ evnx validate --skip-without-env
+· ./.env does not exist — nothing to check, skipped
+```
+
+The line goes to stderr, and `-q` hides it. With `--format json`, stdout gets a document
+that says so:
+
+```console
+$ evnx validate --skip-without-env --format json
+{
+  "run": {
+    "tool": "evnx",
+    "version": "0.16.1",
+    "schema_version": 1,
+    …
+  },
+  "reason": "./.env does not exist",
+  "skipped": true
+}
+```
+
+Do not use `--skip-without-env` in CI. There a check that never ran must not pass, and a
+missing file should stay exit `2`.
 
 ---
 
@@ -236,6 +283,7 @@ These are the issue types — the names `--ignore` takes and the `type` field in
 | `env_tracked` | error | **v0.10.8+** — the env file is already tracked by git | — |
 | `reader_mismatch` | warning | **v0.11.0+** — a line a program this project uses reads differently from evnx. See [below](#readers-that-disagree) | — never: it would choose a reader for you |
 | `public_secret` | error | **v0.14.0+** — a secret-shaped value (a provider key, a private key, a password in a URL) under a browser-exposed prefix such as `NEXT_PUBLIC_` or `VITE_`. See [below](#public_secret-a-secret-in-the-client-bundle) | — |
+| `public_secret_name` | warning | **v0.16.1** — a secret-like name (`*_SECRET`, `*_PASSWORD`, `*_TOKEN`, `*_KEY`, or one holding `PRIVATE`) under a browser-exposed prefix, whatever its value. See [below](#a-secret-like-name-under-a-public-prefix) | — |
 | `partial_presence` | warning | **v0.14.0+** — a name some environment files have and others lack. See [below](#partial_presence-a-name-only-some-environments-have) | — |
 | `forward_reference` | warning | **v0.13.0+** — a bare `$NAME` (no braces) names a variable assigned further down. See [Order and names](#order-and-names) | — |
 | `not_shell_name` | warning | **v0.13.0+** — a key a shell cannot `export` (it holds `.`, `-`, `[` or `]`, or starts with a digit). See [Order and names](#order-and-names) | — |
@@ -260,6 +308,43 @@ behind them. A secret-shaped value under one is an **error**:
 `evnx platform` (with `--to vercel`); it matches in any case and includes `STORYBOOK_`.
 [`evnx scan`](/guides/commands/scan#variables-your-build-publishes-to-the-browser) raises the severity of
 the same finding.
+
+#### A secret-like name under a public prefix
+
+**v0.16.1** — a value such as `changeme123` does not look like a real secret, so
+`NEXT_PUBLIC_API_SECRET=changeme123` used to pass. The variable still ships to the browser
+once the real value is set. A name that ends in `_SECRET`, `_PASSWORD`, `_TOKEN` or `_KEY`,
+or holds `PRIVATE`, under a public prefix is now a **warning** of its own type,
+`public_secret_name`, whatever the value:
+
+```env
+# .env
+NEXT_PUBLIC_API_SECRET=v8Rk2Lm9QpX4tW7zN3bY6cH1
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_51Habc
+NEXT_PUBLIC_TOKEN_URL=https://auth.myapp.dev/token
+```
+
+```console
+$ evnx validate
+
+  evnx validate  Check environment configuration
+
+  !  NEXT_PUBLIC_API_SECRET is named like a secret under NEXT_PUBLIC_, which Next.js ships in the browser bundle — whatever value it gets, anyone who loads the site can read it
+     ./.env
+     →  Keep the secret on the server under a name without the public prefix; a value meant to be public is better named without SECRET, PASSWORD, PRIVATE, TOKEN or KEY
+
+  1 warning
+  Docs: https://docs.evnx.dev/cli/commands/validate
+```
+
+Exit code `0`: it is a warning. Publishable, public, anon and site keys are left alone
+(`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` above), and so are names that end in `_URL`, `_URI`,
+`_ENDPOINT`, `_MODE` or `_ENABLED` (`NEXT_PUBLIC_TOKEN_URL`). A real-looking secret value
+under the prefix is still the `public_secret` error, reported once.
+
+`--ignore public_secret_name` turns the warning off and keeps the `public_secret` error. A
+gate with `--fail-on warning` (or `[validate] fail_on = "warning"`) fails on it, so a
+project that passed with 0.16.0 can see a new exit `1` here.
 
 ### `partial_presence`: a name only some environments have
 
@@ -376,6 +461,21 @@ as `NAME=value`, so a trailing comment on that line is not kept:
 | A placeholder in an app secret or password | A new random secret |
 | A placeholder anywhere else | Left as it is, still reported |
 | `True` / `False` | `true` / `false` |
+
+**v0.16.1**: a missing variable with a `# NAME=` placeholder in the file (what
+[`evnx align`](/guides/commands/align#keys-the-file-lacks) writes for a name the file lacks)
+is filled on that line. The others are added at the end. With a `.env` of `HOST=db`,
+`# PORT=` and `OTHER=1`, and a template with `HOST`, `PORT` and `LOG_LEVEL`,
+`evnx validate --fix` leaves:
+
+```env
+HOST=db
+PORT=5432
+OTHER=1
+LOG_LEVEL=info
+```
+
+A read-only `.env` is refused before anything is written (exit `2`).
 
 The app's own secrets are an exact list: `SECRET_KEY`, `DJANGO_SECRET_KEY`,
 `FLASK_SECRET_KEY`, `SECRET_KEY_BASE`, `JWT_SECRET`, `NEXTAUTH_SECRET`, `AUTH_SECRET`,
@@ -700,7 +800,7 @@ evnx spec init
 Next steps:
   1. Read the generated entries — every field is a guess from your files
   2. Mark optional variables with `required = false`
-  3. Commit .evnx.toml; the spec is the contract
+  3. Commit .evnx.toml; it holds the contract
   Docs: https://docs.evnx.dev/cli/commands/spec
 ```
 
@@ -750,12 +850,36 @@ $ evnx add custom LOG_LEVEL=info --optional --yes
   Docs: https://docs.evnx.dev/cli/commands/add
 ```
 
-<Callout type="warning" title="Optional means it may be absent, not empty">
-`required = false` lets the variable be missing from `.env`. A line that is there with an
-empty value — `SENTRY_DSN=` — is still reported as `placeholder_value`, an error. Delete
-the line instead of leaving it blank. Note that `--fix`, run before the variable was
-declared optional, adds exactly such a line.
-</Callout>
+`required = false` lets the variable be missing from `.env`. **v0.16.1**: it may also be
+there with an empty value. `SENTRY_DSN=` under `required = false` passes:
+
+```console
+$ evnx validate
+  config    .evnx.toml
+
+  evnx validate  Check environment configuration
+
+✓ All required variables present
+✓ All checks passed
+  Docs: https://docs.evnx.dev/cli/commands/validate
+```
+
+Before 0.16.1 that empty line was a `placeholder_value` error, which also failed the
+optional fields `evnx init --from-source` writes. An empty value is still a placeholder
+for a variable that is required, or that has no contract:
+
+```console
+$ evnx validate
+  config    .evnx.toml
+
+  evnx validate  Check environment configuration
+
+  ✗  SENTRY_DSN looks like a placeholder
+     ./.env
+
+  1 error
+…
+```
 
 ---
 
