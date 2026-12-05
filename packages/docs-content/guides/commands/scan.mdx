@@ -709,7 +709,7 @@ code scanning shows existing alerts as belonging to new rules once.
   run: evnx scan --format sarif --exit-zero > results.sarif
 
 - name: Upload SARIF results
-  uses: github/codeql-action/upload-sarif@v3
+  uses: github/codeql-action/upload-sarif@v4
   with:
     sarif_file: results.sarif
   if: always()
@@ -1535,7 +1535,7 @@ jobs:
         run: evnx scan --format sarif --exit-zero > results.sarif
 
       - name: Upload SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: results.sarif
         if: always()
