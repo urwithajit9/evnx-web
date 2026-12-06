@@ -3,13 +3,13 @@ title: "Scan rules: the core, your own, and packs"
 section: reference
 order: 17
 publishedAt: "2026-11-01"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "How evnx scan builds its rule set: 70 built-in rules, rule files of your own shared through the repository, and optional packs from the evnx-rules catalogue (gitleaks, betterleaks) pinned by sha256 and never fetched during a scan. The rule file format, importing gitleaks and Betterleaks files, and testing rules."
 difficulty: intermediate
 timeToComplete: "15 minutes"
 tags: ["scan", "secrets", "rules", "gitleaks", "betterleaks", "ci-cd", "evnx"]
 commands: ["scan", "scan rules add", "scan rules remove", "scan rules test", "scan rules update"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - commands/scan
 draft: false
@@ -66,7 +66,8 @@ Details that matter:
     + 1 personal rule(s) from /tmp/cfg/rules
   ```
 - `.evnx/rules` and `.evnx/baseline.json` are found beside the `.evnx.toml` in force, so a
-  scan from a subfolder uses the project's.
+  scan from a subfolder uses the project's. **v0.16.1**: with no `.evnx.toml`, they are found
+  at the top of the git repository rather than in the current folder.
 - **Limits:** 2 MiB and 5,000 rules per file. A broken personal folder is a warning; a
   broken project file stops the scan (exit 2).
 - A rule file written for evnx is plain TOML data. Nothing in it is code.
@@ -84,7 +85,7 @@ start is the scaffold:
 
 ```text
 $ evnx scan rules new acme-internal-token
-✓ wrote .evnx/rules/acme-internal-token.toml: set its regex and fixtures, then `evnx scan rules test`
+✓ wrote /home/you/my-repo/.evnx/rules/acme-internal-token.toml: set its regex and fixtures, then `evnx scan rules test`
 ```
 
 (`--personal` writes to your personal folder instead.) A complete rule file:
@@ -183,7 +184,7 @@ $ echo $?
 
 ```text
 $ evnx scan rules test
-✓ 1 rule(s), 3 fixture value(s): all pass
+✓ 1 rule(s), 2 fixture value(s): all pass
 ```
 
 - A rule with no `provider` or `category` gets a warning, never a failure.
@@ -260,7 +261,7 @@ catalogue's [SOURCES.md](https://github.com/urwithajit9/evnx-rules/blob/main/SOU
 The lock file records exactly what was added. Commit it with `.evnx/rules/`.
 
 ```text
-# Written by `evnx scan rules add`, `update` and `remove`; commit it with the packs.
+# Written by `evnx scan rules add|update|remove`; commit it with the packs.
 # A scan refuses a pack whose sha256 no longer matches.
 version = 1
 
@@ -427,8 +428,9 @@ filter, and `--baseline` / `--update-baseline` manage accepted findings.
 
 Some findings are real matches you have decided to keep. Two ways:
 
-**On the line.** A comment on the same line, or the line above, accepts one rule there and
-nowhere else:
+**On the line.** A comment at the end of a line accepts one rule on that line, and a comment
+on a line of its own accepts it on the line below, and nowhere else (**v0.16.1**: a marker at
+the end of a line used to cover the next line too):
 
 ```text
 # evnx:allow stripe-live-secret-key — documented dummy, not a real account
@@ -440,6 +442,17 @@ every rule on a line.
 **Across a repository.** `evnx scan --update-baseline` records today's findings in
 `.evnx/baseline.json`: a fingerprint, the rule, the file and a date, **never a value or a
 preview of one**. Findings in it are reported as `known` and do not fail the run.
+
+```text
+$ evnx scan --update-baseline
+…
+✓ wrote .evnx/baseline.json: 2 entries (2 added, 0 removed); they are reported as known from now on
+```
+
+**v0.16.1**: files in the baseline are named from the project root, so `cd sub && evnx scan ..`
+matches it. A narrower run (one path, `--severity`, `--confidence`, `--staged` or
+`--history`) no longer drops accepted findings it did not look at: an entry is removed only
+when the run read its file with no floor and did not find it, or when the file is gone.
 
 Both are covered, with output, in [evnx scan](/guides/commands/scan#allow-markers-one-rule-one-line-one-reason).
 
