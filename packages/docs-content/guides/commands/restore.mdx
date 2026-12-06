@@ -3,13 +3,13 @@ title: "evnx restore"
 section: commands
 order: 4
 publishedAt: "2026-03-10"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Decrypt a backup made by evnx backup back into a .env file. Never replaces a file silently, keeps the one it replaces, says why a backup will not open, and has exit codes a script can branch on."
 difficulty: beginner
 timeToComplete: "5 minutes"
 tags: ["restore", "backup", "encryption", "disaster-recovery", "evnx"]
 commands: ["backup", "cloud export", "cloud pull", "restore"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - commands/backup
@@ -25,13 +25,14 @@ file that evnx itself could not read.
 **Changed in 0.10.11 — check your scripts.**
 
 - **`--yes` (`-y`)** replaces an existing output without asking.
-  Without it and with no terminal, the run stops with exit `2` and a line naming
-  `--yes` and `--output` — it failed with `IO error: not a terminal`. The replaced
+  Without it and with no terminal, the run stops with a line naming
+  `--yes` and `--output` — it failed with `IO error: not a terminal`. (Exit `2` then;
+  exit `4` since 0.16.0.) The replaced
   file is kept as `<output>.bak` either way.
 - An output that already holds exactly the backup's content is left alone: no
   question, no write, exit `0`.
 - **`cloud://` is gone.** `restore cloud://…` exited `6`, "not yet available"; it is
-  now a missing file, exit `3`, pointing at `evnx cloud pull`. Exit `6` is retired.
+  now a missing file, pointing at `evnx cloud pull` (exit `3` then, exit `2` since 0.15.0). Exit `6` is retired.
 - A backup that will not open says why — truncated, not a backup, made by a newer
   evnx. All of them read "Wrong password or corrupt backup" before.
 - `--output` may not be the backup file itself.
@@ -179,8 +180,10 @@ Error: there is no terminal to confirm with.
 Add --yes to replace it (the current file is kept as a .bak copy), or restore somewhere else with --output <path>:
   evnx restore .env.backup --yes
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
 ```
+
+That exits `4`.
 
 `--yes` replaces it:
 
@@ -214,6 +217,8 @@ evnx restore .env.backup --key-file backup.key --output .env.backup --yes
 
 ```text
 Error: --output '.env.backup' is the same file as the backup '.env.backup'. Nothing was written; choose another --output.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ---
@@ -335,12 +340,12 @@ Every case is exit `2`. Where the cause is known, the message says it:
 
 | Message | Cause |
 |---------|-------|
-| `Wrong password or corrupt backup — decryption failed` | The passphrase is wrong, or the file was changed. These stay **one** message on purpose: telling them apart would say which part of the authentication failed |
+| `Wrong passphrase or corrupt backup — decryption failed` | The passphrase is wrong, or the file was changed. These stay **one** message on purpose: telling them apart would say which part of the authentication failed |
 | `The backup file is truncated or damaged (75 bytes after decoding; an evnx backup is at least 161)` | The file was cut off — an interrupted copy or upload |
 | `This file is not an evnx backup: it is not the Base64 text evnx backup writes` | Another file was given |
 | `This backup uses format version 2, made by a newer evnx; this version reads format 1. Upgrade evnx to restore it.` | Upgrade evnx |
 
-A missing file is exit `3`:
+A missing file is exit `2` too (it was `3` before v0.15.0):
 
 ```text
 Error: Backup file not found: nope.backup
@@ -412,8 +417,7 @@ code=$?
 
 case $code in
   0) echo "✓ Restored, or already up to date" ;;
-  2) echo "✗ Did not run: wrong password, unreadable backup, or an output problem" ; exit 1 ;;
-  3) echo "✗ Backup file not found" ; exit 1 ;;
+  2) echo "✗ Did not run: wrong passphrase, missing or unreadable backup, or an output problem" ; exit 1 ;;
   4) echo "✗ Cancelled at the overwrite question" ; exit 1 ;;
   5) echo "⚠ Content is not a .env: written to .env.restored — inspect it" ; exit 1 ;;
   *) echo "✗ Unexpected exit $code" ; exit 1 ;;
@@ -456,6 +460,7 @@ rm /tmp/plain.env
 | `2` | Could not run: wrong password, unreadable backup, **backup file not found** (including a `cloud://…` argument; was `3` before v0.15.0), an output problem |
 | `4` | Cancelled at the overwrite question, or the question needed a terminal and there is none (without `--yes`) |
 | `5` | Not a `.env` evnx can read: written to `<output>.restored` instead |
+| `141` | Output closed early (broken pipe) |
 
 <Callout type="info">
   `restore` never exits `1`. ⚠️ Until 0.10.11 this table listed `1` as "generic

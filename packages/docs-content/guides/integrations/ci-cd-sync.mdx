@@ -3,13 +3,13 @@ section: "integrations"
 order: 3
 title: "CI/CD Integration for Sync Validation"
 publishedAt: "2026-03-06"
-updatedAt: "2026-11-20"
+updatedAt: "2026-12-06"
 excerpt: "Check .env.example in GitHub Actions, GitLab CI and pre-commit hooks with evnx sync --check: the one-way form for automation, the spec comparison when CI has no .env, and the JSON report."
 difficulty: "intermediate"
 timeToComplete: "20 minutes"
 tags: ["sync", "ci-cd", "github-actions", "gitlab", "automation", "validation"]
-commands: ["doctor", "scan", "scan hook install", "spec", "spec init", "sync"]
-evnxVersion: "0.15.0"
+commands: ["align", "doctor", "scan", "scan hook install", "spec", "spec init", "sync"]
+evnxVersion: "0.16.1"
 prerequisites:
   - commands/sync
   - getting-started/sync-basic
@@ -63,6 +63,10 @@ With no spec either there is nothing to compare, and the answer is exit `2`, not
 
 ```text
 Error: nothing to compare: .env does not exist, and .evnx.toml declares no required [vars] to check .env.example against.
+
+Create .env (`evnx sync --direction reverse`), declare the contract with `evnx spec init`, or — in a pre-commit hook, where a missing .env is expected — pass --skip-without-env.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 So a CI gate needs a spec. Generate one from the template, review it, and commit it:
@@ -79,7 +83,7 @@ From then on, the gate fails when someone adds a required variable to the spec a
 forgets the template:
 
 ```text
-· .env not found: checking .env.example against the spec ([vars] in .evnx.toml)
+· .env not found: checking .env.example against the contract ([vars] in .evnx.toml)
 ✗ .env.example is missing 1 required variable(s):
   • DATABASE_URL
 
@@ -113,7 +117,7 @@ jobs:
 
       - name: Check .env.example is up to date
         run: |
-          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.10.18 \
+          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
             sync --check --direction forward \
             --naming-policy error \
             --template-config .evnx/placeholders.json
@@ -129,7 +133,7 @@ To report the two failure modes differently:
       - name: Check .env.example is up to date
         run: |
           set +e
-          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.10.18 \
+          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
             sync --check --direction forward
           case $? in
             0) ;;
@@ -147,7 +151,7 @@ it the `case` never runs.
       - name: Check .env.example is up to date
         run: |
           set +e
-          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.10.18 \
+          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
             sync --check --direction forward --format json > drift.json
           status=$?
           if [ "$status" -eq 1 ]; then
@@ -157,7 +161,9 @@ it the `case` never runs.
 ```
 
 Only the report goes to stdout; the banner and any error go to stderr, so `drift.json`
-is clean JSON. On exit `2` it is empty.
+is clean JSON. On exit `2` it is empty. With `--skip-without-env` (a hook, not CI), a
+skipped check prints a JSON document too (**v0.16.1+**), so a `jq` step never gets empty
+input: `{"run": …, "reason": ".env not found and no required [vars] to check .env.example against", "skipped": true}`.
 
 ### Block secrets in .env.example
 
@@ -181,7 +187,7 @@ is clean JSON. On exit `2` it is empty.
 env-sync:
   stage: test
   image:
-    name: ghcr.io/urwithajit9/evnx:0.10.18
+    name: ghcr.io/urwithajit9/evnx:0.16.1
     entrypoint: [""]
   script:
     - evnx sync --check --direction forward --naming-policy error --template-config .evnx/placeholders.json
@@ -200,7 +206,7 @@ To print the drifted names in the job log as well:
 env-sync-report:
   stage: test
   image:
-    name: ghcr.io/urwithajit9/evnx:0.10.18
+    name: ghcr.io/urwithajit9/evnx:0.16.1
     entrypoint: [""]
   script:
     - evnx sync --check --direction forward --format json
@@ -220,7 +226,7 @@ evnx ships a hook for the [pre-commit](https://pre-commit.com) framework:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.0
+    rev: v0.16.1
     hooks:
       - id: evnx-sync
 ```
@@ -245,6 +251,10 @@ The writing variant is `evnx-sync-fix` (`evnx sync --yes --skip-without-env`): i
 missing names to `.env.example` with placeholder values. pre-commit stops a commit when a
 hook changes a file, so stage the updated template and commit again.
 </Callout>
+
+The `evnx-align` hook (**v0.16.1+**) sits well beside it: it runs
+`evnx align --check --skip-without-env`, writes nothing, and fails the commit when
+`.env` is out of the template's order.
 
 ### A local hook
 
@@ -298,12 +308,12 @@ For monorepos with one template per service:
 ```bash
 failed=0
 for dir in services/*/; do
-  echo "🔍 Checking $dir..."
+  echo "Checking $dir..."
   (cd "$dir" && evnx sync --check --direction forward) || failed=$((failed+1))
 done
 
 if [ "$failed" -gt 0 ]; then
-  echo "🚫 $failed service(s) failed sync validation"
+  echo "$failed service(s) failed sync validation"
   exit 1
 fi
 ```
@@ -339,7 +349,7 @@ holds one file named after its target:
 ```yaml
 - name: Install evnx
   run: |
-    curl -fsSL -o evnx.tar.gz https://github.com/urwithajit9/evnx/releases/download/v0.10.18/evnx-x86_64-unknown-linux-musl.tar.gz
+    curl -fsSL -o evnx.tar.gz https://github.com/urwithajit9/evnx/releases/download/v0.16.1/evnx-x86_64-unknown-linux-musl.tar.gz
     tar -xzf evnx.tar.gz
     sudo install -m 0755 evnx-x86_64-unknown-linux-musl /usr/local/bin/evnx
     evnx --version

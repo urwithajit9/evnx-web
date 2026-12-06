@@ -24,7 +24,9 @@ export interface Announcement {
 
 export const ANNOUNCEMENT: Announcement = {
   id: "security-2026-11",
-  enabled: true,
+  // Off from 0.16.1: two releases later, the 0.14.0 notice no longer needs a
+  // banner. The notice itself stays at /security/2026-11-security-update.
+  enabled: false,
   message:
     "Security update: evnx 0.14.0 fixes twelve issues in evnx cloud. CI that uses evnx cloud needs a new secret.",
   href: "/security/2026-11-security-update",

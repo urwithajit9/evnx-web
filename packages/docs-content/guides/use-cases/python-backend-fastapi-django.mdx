@@ -3,13 +3,13 @@ title: "Python backends: FastAPI and Django with uv"
 section: use-cases
 order: 22
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-06"
 excerpt: "A full setup for FastAPI and Django: uv, pydantic-settings or django-environ, a contract in .evnx.toml, alembic and celery with the right file, pre-commit, CI, Compose and Kubernetes."
 difficulty: intermediate
 timeToComplete: "30 minutes"
 tags: ["python", "fastapi", "django", "uv", "pre-commit", "docker", "kubernetes", "backend"]
-commands: ["add custom", "add service", "align", "convert", "init", "migrate", "run", "scan hook install", "validate"]
-evnxVersion: "0.16.0"
+commands: ["add custom", "add service", "align", "convert", "init", "migrate", "run", "scan hook install", "spec check", "spec init", "validate"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -18,7 +18,7 @@ draft: false
 This guide is for Python developers building an API with FastAPI or a site with Django.
 It uses the toolchain most new Python projects start with today (uv, ruff, pre-commit,
 GitHub Actions, containers) and puts evnx at each step. Every evnx output is from a
-real run of evnx 0.16.0 against small FastAPI and Django projects; values are fake.
+real run of evnx 0.16.1 against small FastAPI and Django projects; values are fake.
 
 pydantic-settings and django-environ **read** env files. evnx does what they do not:
 keep the template honest, check values before the process starts, block secrets in
@@ -112,15 +112,41 @@ DATABASES = {"default": env.db("DATABASE_URL")}
 ## 3 · First run: `evnx init`
 
 `init` reads `pyproject.toml` and `requirements*.txt` and suggests the variables the
-stack needs. On the projects above it found FastAPI, Redis and Sentry (14 variables)
-for the API, and Django (5 variables: `ALLOWED_HOSTS`, `DATABASE_URL`, `DEBUG`,
-`DJANGO_SETTINGS_MODULE`, `SECRET_KEY`) for the site.
+stack needs. On the projects above it found FastAPI, PostgreSQL, Redis and Sentry
+(19 variables) for the API, and Django and PostgreSQL (10 variables) for the site:
+
+```console
+$ evnx init --dry-run
+  evnx init  Set up environment variables for your project
+
+  Detected
+  ✓  FastAPI / Flask        fastapi                 pyproject.toml
+  ✓  PostgreSQL             psycopg                 pyproject.toml
+  ✓  Redis                  redis                   pyproject.toml
+  ✓  Sentry                 sentry-sdk              pyproject.toml
+
+  19 variables from 4 components
+
+Dry run: nothing was written.
+  .env.example: would be created with 19 variables: APP_ENV, DATABASE_URL, DB_HOST, …
+  .env: would be created (0600) with 19 variables
+  .gitignore: would add .env*, !.env*.example, !.env*.sample, !.env*.template
+  .evnx.toml: would be created with 19 variables in [vars]
+```
 
 ```bash
 uv run evnx init --dry-run
 uv run evnx init --from-source --dry-run
-uv run evnx init --yes
+uv run evnx init --detect --yes
 ```
+
+Use `--detect` to accept what was found without a prompt. `init --yes` on its own, in
+a project with no template yet, writes an empty `.env.example`.
+
+PostgreSQL is suggested from psycopg 3 (`psycopg`, `psycopg[binary]`, `psycopg-pool`),
+`psycopg2` or `asyncpg`, and MySQL from `mysqlclient`, `pymysql`, `aiomysql` or
+`asyncmy`. `sqlalchemy` alone names no database. Dependencies in
+`[project.optional-dependencies]`, `[dependency-groups]` and Poetry groups count too.
 
 `--from-source` lists the names the code reads, with file and line:
 
@@ -128,36 +154,72 @@ uv run evnx init --yes
 |---|---|
 | `os.getenv("X")`, `os.environ["X"]`, `os.environ.get("X")` | Yes |
 | django-environ: `env("X")`, `env.bool("X")`, `env.db("X")`, `env.list("X")` | Yes |
-| pydantic-settings fields such as `database_url: str` | No: they are class attributes, not calls |
+| pydantic-settings fields such as `database_url: str` in a `BaseSettings` class | Yes, with `env_prefix` and `alias=` applied |
 
-Two gaps to fill by hand on a FastAPI project:
+```console
+$ evnx init --from-source --dry-run
+  evnx init  Set up environment variables for your project
 
-```bash
-uv run evnx add service postgresql
-uv run evnx add custom DATABASE_URL SECRET_KEY REDIS_URL SENTRY_DSN
+
+  scanned 2 source files
+
+  4 variables read by the code
+     DATABASE_URL                 app/settings.py:5
+     REDIS_URL                    app/settings.py:6
+     SECRET_KEY                   app/settings.py:7
+     SENTRY_DSN                   app/settings.py:8
+
+  0 already in .env.example  ·  4 new
+Dry run: nothing was written.
+…
 ```
 
-PostgreSQL is suggested from `psycopg2`, `psycopg2-binary`, `asyncpg`, or a
-`postgres` image in a compose file. evnx 0.16.0 does not yet suggest it from psycopg 3
-(`psycopg`, `psycopg[binary]`), and `sqlalchemy` alone names no database. With `add
-custom`, a secret-looking name (`*_SECRET`, `*_KEY`, `*_TOKEN`, `*_PASSWORD`) is asked
-for without echo when there is a terminal.
+A field with a default (`redis_url: str = "…"`, `sentry_dsn: str | None = None`) is
+written as `required = false` in `.evnx.toml`, since the app starts without it. Add a
+name the code reads some other way with `evnx add custom NAME`; a secret-looking name
+(`*_SECRET`, `*_KEY`, `*_TOKEN`, `*_PASSWORD`) is asked for without echo when there is
+a terminal.
 
 ---
 
 ## 4 · The contract
 
 `init` writes a `[vars]` table per variable in `.evnx.toml`: whether it is required, its
-format, whether it is secret. Edit it so `validate` knows what correct means: a URL for
-`DATABASE_URL`, a boolean for `DEBUG`, `SENTRY_DSN` optional.
+format, whether it is secret. The fields it could not infer are listed under each table,
+commented out. Uncomment a line to make it so:
 
-```bash
-uv run evnx spec init
-uv run evnx spec check
+```toml
+[vars.DATABASE_URL]
+# from FastAPI / Flask
+required = true
+format = "url"
+secret = true
+# description = ""
+# environments = ["production"]            # leave out: every environment
+
+[vars.DB_HOST]
+# from PostgreSQL
+required = false
+# description = ""
+# format =                                 # url | int | port | bool | email | regex:<pattern>
+# secret = true                            # leave out to let scan decide
+# environments = ["production"]            # leave out: every environment
 ```
 
-`spec check` is read-only, which suits a hook or CI. Fields evnx cannot infer are left
-out, so review the generated tables. More in [spec](/guides/commands/spec).
+Edit it so `validate` knows what correct means: a URL for `DATABASE_URL`, a boolean
+for `DEBUG`, `SENTRY_DSN` optional. Then check the files against it:
+
+```console
+$ evnx spec check
+  config    .evnx.toml
+  ✓ .env.example and .env: names and formats agree with [vars] (19 declared)
+```
+
+`spec check` is read-only, which suits a hook or CI. A project set up with
+`init --no-contract` gets its contract later from `evnx spec init`; on a project that
+already has `[vars]`, `spec init` stops (exit 2) and `spec init --merge` adds only the
+names it does not declare. `[spec] hints = false` in `.evnx.toml` leaves out the
+commented lines. More in [spec](/guides/commands/spec).
 
 ---
 
@@ -174,25 +236,38 @@ In a test project with `DJANGO_SECRET_KEY=changeme` and `DJANGO_DEBUG=False`:
 
 ```console
 $ evnx validate --fix --yes
+  evnx validate  Check environment configuration
+
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
 ✓ Saved fixes to ./.env — original kept at ./.env.bak
   undo: evnx undo .env
+
 Fixed (2):
   • DJANGO_SECRET_KEY: generated (64 chars), written to ./.env (was "changeme")
   • DJANGO_DEBUG: "False" → false
+
+  2 fixed
+✓ All checks passed
 ```
 
-The new key is never printed. `validate --fix` also adds `.evnx/backups.json` to
-`.gitignore`, because a backup holds the same secrets as the file.
+The new key is never printed. `validate --fix` also adds `*.bak` and
+`.evnx/backups.json` to `.gitignore`, because a backup holds the same secrets as the
+file.
 
 ### Change values
 
 ```bash
 uv run evnx add service sentry
 uv run evnx set SECRET_KEY
-uv run evnx get DATABASE_URL
+uv run evnx get REDIS_URL
+uv run evnx get DATABASE_URL --exists
 uv run evnx history
 uv run evnx undo .env
 ```
+
+`set SECRET_KEY` asks for the value without echo; with no terminal, pipe it in
+(`printf %s "$VALUE" | evnx set SECRET_KEY`). `get` will not print a secret such as
+`DATABASE_URL` without `--reveal` (exit 4); `--exists` only tests that it is set.
 
 ### Keep the template in step
 
@@ -256,12 +331,13 @@ this with `load_dotenv()`, `source .env`, `uv run --env-file` and the risks of e
 default_install_hook_types: [pre-commit, pre-push]
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.0
+    rev: v0.16.1
     hooks:
       - id: evnx-scan-installed
       - id: evnx-spec-check
       - id: evnx-diff
       - id: evnx-sync
+      - id: evnx-align
       - id: evnx-scan-push
 ```
 
@@ -270,7 +346,9 @@ pre-commit install
 ```
 
 `evnx-scan-installed` uses the evnx on `PATH`; `evnx-scan` builds it from source
-instead. `evnx-diff` and `evnx-sync` skip when there is no `.env`, as in CI. Without
+instead. `evnx-diff`, `evnx-sync` and `evnx-align` skip when there is no `.env`, as in
+CI; `evnx-align` fails the commit when `.env` is out of the template's order and writes
+nothing. Without
 pre-commit, `evnx scan hook install` writes a small managed hook (`--pre-push` adds
 the push hook).
 
@@ -305,7 +383,7 @@ on: [pull_request]
 jobs:
   env-checks:
     runs-on: ubuntu-latest
-    container: ghcr.io/urwithajit9/evnx:0.16.0
+    container: ghcr.io/urwithajit9/evnx:0.16.1
     steps:
       - uses: actions/checkout@v5
       - run: evnx scan --format github
@@ -338,7 +416,7 @@ Exit codes: `0` clean, `1` findings, `2` could not run.
 ```bash
 evnx convert --env-name production --to docker-compose -o compose.env.yml
 evnx convert --env-name production --to kubernetes --name api-env --namespace prod -o api-env.yaml
-evnx convert --env-name production --to kubernetes --name api-env --kind split -o api-env.yaml
+evnx convert --env-name production --to kubernetes --name api-env --kind split -o api-env-split.yaml
 ```
 
 `--kind split` writes a Secret for the secret values and a ConfigMap for the rest.
@@ -353,8 +431,8 @@ evnx migrate --env-name production --to aws-secrets-manager --secret-name api/pr
 evnx migrate --env-name production --to github --repo acme/api
 ```
 
-Other targets: Doppler, Infisical, GCP Secret Manager, Azure Key Vault, Heroku, Railway,
-Vercel. For a full Docker and AWS walkthrough see
+Other targets: Doppler, Infisical, GCP Secret Manager, Azure Key Vault, Heroku, Vercel,
+and Railway (experimental). For a full Docker and AWS walkthrough see
 [Migrating a Dockerised Django app to AWS Secrets Manager](/guides/use-cases/use-case-aws-secret-migration).
 
 ---
@@ -378,8 +456,8 @@ uv run fastapi dev
 
 | Symptom | Cause and fix |
 |---|---|
-| `--from-source` misses pydantic fields | They are attributes, not calls. Add them with `evnx add custom NAME` |
-| PostgreSQL not suggested | Not detected from psycopg 3 or sqlalchemy. `evnx add service postgresql` |
+| `--from-source` misses a name | It reads `os.environ`, django-environ calls and `BaseSettings` fields; a name built at run time is invisible. Add it with `evnx add custom NAME` |
+| PostgreSQL not suggested | `sqlalchemy` alone names no driver. Add the driver, or run `evnx add service postgresql` |
 | alembic or celery cannot see `DATABASE_URL` | Nothing on that code path loads `.env`. Import your settings there, or use `evnx run --` before the command |
 | CI values are ignored | The file wins by default. Use `evnx run --prefer env` |
 | The hook says evnx is not on `PATH` | `uv tool install evnx`, or use the `evnx-scan` hook id |

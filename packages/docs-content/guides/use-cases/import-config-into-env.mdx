@@ -3,13 +3,13 @@ title: "Import config into .env"
 section: "use-cases"
 order: 7
 publishedAt: "2026-11-26"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "Move settings from JSON, YAML, a Kubernetes Secret, docker-compose, a GitHub Actions workflow, .properties, INI, CSV or a web.config into .env with evnx add import. Dry run first, then write."
 difficulty: beginner
 timeToComplete: "10 minutes"
 tags: ["add", "import", "migration", "yaml", "json", "kubernetes"]
 commands: ["add import", "set"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -23,7 +23,7 @@ the values taken out. It is slow, and a typo in a name only shows up at run time
 
 `evnx add import <FILE>` does it in one step. It reads the file, turns each key into a
 variable name, writes the values to `.env`, and adds placeholders to `.env.example` and
-the names to `.evnx.toml`. Every output below is from a real run of evnx 0.16.0, with
+the names to `.evnx.toml`. Every output below is from a real run of evnx 0.16.1, with
 made-up values such as `dev-only-pass`.
 
 <Callout type="tip" title="Always dry-run first">
@@ -88,9 +88,14 @@ evnx add import config.json --yes
 
 ```text
   config    .evnx.toml
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
   ✓ added 6 variable(s) to [vars] in .evnx.toml
 ✓ Added 6 variables to .env
 ```
+
+The `.env` from before the import is kept as `.env.bak`, so `evnx undo .env` takes this
+import back (and only this one). The first time, `.gitignore` gets `*.bak` and
+`.evnx/backups.json`, since a backup holds the same values as the file.
 
 ```text
 # .env
@@ -530,6 +535,7 @@ evnx add import appsettings.json --yes
 ```text
   config    .evnx.toml
 ! ./appsettings.json is tracked by git and holds 1 secret-looking value: they are already in the repository. Untrack it (`git rm --cached ./appsettings.json`) and rotate them.
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
   ✓ added 2 variable(s) to [vars] in .evnx.toml
 ✓ Added 2 variables to .env
 ```
@@ -551,7 +557,7 @@ evnx add import appsettings.json --dry-run --json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.16.0", "schema_version": 1, … },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, … },
   "added": ["CONNECTIONSTRINGS__MAIN", "STRIPE__SECRETKEY"],
   "conflicts": [],
   …

@@ -8,15 +8,19 @@ difficulty: beginner
 timeToComplete: "3 minutes"
 tags: ["undo", "history", "backup", "bak", "evnx"]
 commands: ["align", "backup", "history", "remove", "restore", "undo"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
 ---
 
 `evnx undo` puts a file back as it was before evnx last changed it. Commands such as
-[`remove`](/guides/commands/remove), [`validate --fix`](/guides/commands/validate) and
-[`align`](/guides/commands/align) keep the old text as `<file>.bak` first; `undo` brings it back.
+[`remove`](/guides/commands/remove), [`validate --fix`](/guides/commands/validate),
+[`align`](/guides/commands/align), [`set`](/guides/commands/set), and from **v0.16.1**
+[`add`](/guides/commands/add) and [`sync --direction reverse`](/guides/commands/sync) keep the old
+text as `<file>.bak` first; `undo` brings it back. Before 0.16.1, `add` and `sync` kept no
+copy, so `undo` after them went back to the copy from an earlier `set`, dropping every name
+added since.
 **v0.15.0+**.
 
 It **swaps** the file and its copy. The file gets the old text, and the copy gets what the file
@@ -94,9 +98,12 @@ With no terminal and no `--yes` it stops before it changes anything:
     + A  back
 Error: undo replaces .env and needs a yes.
   evnx undo .env --yes
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
 ```
 
-Exit `2`. In a script, name the file and pass `--yes`.
+Exit `4`, as for every command that needs a yes it cannot ask for. In a script, name the
+file and pass `--yes`. `undo --clear` with no terminal and no `--yes` stops the same way.
 
 ---
 
@@ -107,6 +114,8 @@ With one file that has a copy, `evnx undo` needs no argument. With several, name
 ```text
 Error: copies of .env, .env.production are kept; name the file to put back:
   evnx undo .env
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
 ```
 
 A file with no copy is exit `2` too:
@@ -114,6 +123,8 @@ A file with no copy is exit `2` too:
 ```text
 Error: there is no copy of .env.staging to put back (.env.staging.bak does not exist).
   evnx history lists the copies there are.
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
 ```
 
 ---
@@ -142,7 +153,9 @@ the env files themselves. It cannot be undone.
 | Code | Meaning |
 |------|---------|
 | `0` | The file was put back, `--dry-run` previewed it, you answered no, or `--clear` deleted the copies |
-| `2` | Could not run: no copy to put back, several files with copies and none named, no terminal and no `--yes` |
+| `2` | Could not run: no copy to put back, several files with copies and none named |
+| `4` | A yes was needed and there was no terminal and no `--yes` |
+| `141` | Output closed early (broken pipe) |
 
 ---
 

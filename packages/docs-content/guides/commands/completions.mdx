@@ -3,13 +3,13 @@ title: "evnx completions"
 section: commands
 order: 11
 publishedAt: "2026-09-22"
-updatedAt: "2026-11-09"
+updatedAt: "2026-12-06"
 excerpt: "Generate shell completions for bash, zsh, fish, PowerShell or elvish. The script is written to stdout and reflects exactly the commands your build of evnx supports."
 difficulty: beginner
 timeToComplete: "3 minutes"
 tags: ["completions", "shell", "bash", "zsh", "fish", "powershell", "elvish", "evnx"]
 commands: ["cloud", "completions", "vault"]
-evnxVersion: "0.13.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -47,7 +47,7 @@ argument parser, which lists the shells (**v0.10.7+**):
 
 ```console
 $ evnx completions notashell
-error: invalid value 'notashell' for '<SHELL>'
+Error: invalid value 'notashell' for '<SHELL>'
   [possible values: bash, elvish, fish, powershell, zsh]
 
   tip: a similar value exists: 'powershell'

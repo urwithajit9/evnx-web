@@ -1,6 +1,7 @@
 ---
 title: "Inside evnx-crypto: The Library That Holds the Guarantee"
 publishedAt: "2026-09-16"
+updatedAt: "2026-12-05"
 excerpt: "Zero-knowledge is a claim until something enforces it. evnx-crypto is the ~2,000 lines that do — and the design decisions inside it are more opinionated than the primitives suggest."
 author: "ajit"
 category: "deep-dive"
@@ -163,6 +164,22 @@ Worth stating plainly, because the boundaries are the interesting part:
 - **Shared vaults are not post-quantum safe yet.** See above.
 
 ## Using it
+
+<Callout type="info" title="Update, December 2026">
+The dependency line below was written for evnx-crypto 0.1. The current release is
+**0.3**: 0.2 added the hybrid X25519 + ML-KEM-768 shared wrap described above, and 0.3
+moves to ed25519-dalek 3, x25519-dalek 3 and curve25519-dalek 5.1, for the fixed
+curve25519-dalek (RUSTSEC-2026-0620). Keys, signatures and wraps are the same bytes as
+before, so vaults written with 0.2.1 open with 0.3. evnx 0.16.1 is the first CLI release
+built on it. Depend on the current version:
+
+```toml
+[dependencies]
+evnx-crypto = "0.3"
+```
+
+The line below is as published.
+</Callout>
 
 ```toml
 [dependencies]

@@ -3,13 +3,13 @@ title: "Agent skills for evnx"
 section: integrations
 order: 5
 publishedAt: "2026-03-07"
-updatedAt: "2026-11-08"
+updatedAt: "2026-12-06"
 excerpt: "Install the evnx-cli and dotenv-best-practices agent skills so your AI coding agent knows how to use evnx, checks the installed version first, and follows .env best practices."
 difficulty: beginner
 timeToComplete: "10 minutes"
 tags: ["ai-agents", "agent-skills", "claude-code", "cursor", "productivity", "open-source"]
-commands: ["commands"]
-evnxVersion: "0.13.0"
+commands: ["commands", "vault revoke"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -113,7 +113,7 @@ evnx --version
 ```
 
 ```text
-evnx 0.13.0
+evnx 0.16.1
 ```
 
 ### Check what this build can do
@@ -126,20 +126,21 @@ evnx commands
 ```
 
 ```text
-  evnx 0.13.0
-  built with: net, migrate, backup, cloud
+  evnx 0.16.1
+  built with: backup, cloud, migrate, net
 ```
 
 (That is the top of the output; the rest is the command list.) For tooling, `--json`
 gives the whole command tree with a `schema` field. The fields used below are
-`evnx_version`, `features`, and per command `path`, `name`, `about` and `args[].long`:
+`evnx_version`, `features`, and per command `path`, `name`, `about`, `args[].long` and
+`args[].long_aliases` (other spellings of the same flag, **v0.16.1+**):
 
 ```bash
 evnx commands --json | jq -c '{schema, evnx_version, features}'
 ```
 
 ```text
-{"schema":1,"evnx_version":"0.13.0","features":["net","migrate","backup","cloud"]}
+{"schema":1,"evnx_version":"0.16.1","features":["backup","cloud","migrate","net"]}
 ```
 
 Does this build have a flag?
@@ -150,7 +151,19 @@ evnx commands --json \
 ```
 
 ```text
---exclude --max-file-size --extensions --pattern --ignore-placeholders --no-ignore-placeholders --severity --rules --baseline --update-baseline --confidence --format --exit-zero --include-ignored --staged --verbose --quiet --no-color
+--exclude --max-file-size --extensions --pattern --ignore-placeholders --no-ignore-placeholders --severity --rules --baseline --update-baseline --reason --confidence --exit-zero --include-ignored --staged --history --full --no-config --include-dir --follow-symlinks --policy --strict --exit-only --format --json --verbose --quiet --no-color
+```
+
+A flag can also be accepted under another name: `evnx vault revoke --with` is the same
+as `--user`. A check that should accept both reads `long_aliases` too:
+
+```bash
+evnx commands --json \
+  | jq -r '.commands[] | select(.path == ["vault", "revoke"]) | .args[] | select(.long_aliases != [] and .long_aliases != null) | "--" + .long + " = --" + (.long_aliases | join(", --"))'
+```
+
+```text
+--user = --with
 ```
 
 <Callout type="info" title="If the skill and the binary disagree">

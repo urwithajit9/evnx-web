@@ -3,13 +3,13 @@ section: "commands"
 order: 21
 title: "evnx platform"
 publishedAt: "2026-11-12"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Reference for evnx platform: compare a local .env with a Vercel project's environment variables, pull Vercel's readable values down, and push your changes up, without ever printing a value."
 difficulty: "intermediate"
 timeToComplete: "12 minutes"
 tags: ["platform", "vercel", "reference", "cli", "environment-variables", "secrets"]
 commands: ["convert", "migrate", "platform", "platform diff", "platform pull", "platform push"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -59,13 +59,15 @@ evnx platform diff --to vercel --token-file ~/.vercel-token
 `--token-file` reads a file that holds only the token, one line. **v0.15.0+**: a token file that group or
 others can read gets a warning with the `chmod 600` that fixes it (Unix). **There is no `--token`
 flag**, on purpose: a value on the command line lands in shell history. With neither, the
-command stops with exit `2`:
+command stops with exit `10`, "not signed in", as its help says (**v0.16.1**; it was exit `2`):
 
 ```text
 Error: no Vercel token.
   Set VERCEL_TOKEN, or pass --token-file <path> (a file holding only the token).
   There is no --token flag on purpose: a value on the command line lands in shell history.
   Create a token at https://vercel.com/account/tokens
+
+No verdict: nobody is signed in. This is not a clean result.
 ```
 
 A token needs access to the project, and to its team when the project belongs to one.
@@ -79,7 +81,16 @@ evnx looks for the project in this order, and the first hit wins:
 3. `.vercel/project.json`, which `vercel link` writes (`projectId` and `orgId`)
 
 For a project that belongs to a team, give the team as well. Without any of the three, the
-command stops with exit `2` and lists the three ways. Every run prints the project it
+command stops with exit `2` and lists the three ways:
+
+```text
+Error: no Vercel project given. Name it one of three ways:
+  --project <id> [--team <id>]
+  VERCEL_PROJECT_ID (and VERCEL_ORG_ID for a team project)
+  .vercel/project.json, written by `vercel link`
+
+No verdict: evnx stopped at the error above. This is not a clean result.
+``` Every run prints the project it
 resolved, and the file it chose, on the first line or two of its output.
 
 ### The local file
@@ -156,15 +167,15 @@ evnx platform diff --to vercel --target production
 Vercel  prj_demo  development        local  .env.development
   = API_URL      config  unchanged
   ~ LOG_LEVEL    config  update  (value differs)
-  + NEW_KEY      secret  add
+  + NEW_KEY      secret  create
   = DB_PASSWORD  secret  present  (write-only, not compared)
   ! OLD_FLAG     config  remote only  (not in the local file)
-1 add · 1 update · 1 unchanged · 1 present (not compared) · 1 remote only · values never shown
+1 create · 1 update · 1 unchanged · 1 present (not compared) · 1 remote only · values never shown
 ```
 
 | Mark | Meaning |
 |------|---------|
-| `+ add` | In the local file only |
+| `+ create` | In the local file only. **v0.16.1**: it said `add`; `create` is the word `platform push` uses. `--format json` keeps `"add"` |
 | `~ update` | On both sides, and the values differ |
 | `= unchanged` | On both sides, and the same |
 | `= present` | A Secret on both sides: write-only, so not compared, and **not a difference** |
@@ -177,8 +188,8 @@ Vercel  prj_demo  development        local  .env.development
 |-----:|---------|
 | `0` | No differences |
 | `1` | There are differences |
-| `2` | Could not run: a bad flag, no token, no project, an unreadable file |
-| `10` | Vercel refused the token |
+| `2` | Could not run: a bad flag, no project, an unreadable file |
+| `10` | No token (**v0.16.1**; it was `2`), or Vercel refused the token |
 | `11` | The token may not read that project |
 | `13` | Vercel could not be reached |
 | `15` | Vercel failed, or the rate limit did not clear |
@@ -237,7 +248,7 @@ What `pull` writes:
 - **Keys only the local file has** are kept.
 
 `pull` shows the plan and asks first. In CI pass `--yes`: without a terminal and without
-it, the pull stops (exit `2`), and answering no exits `4`. `--dry-run` writes nothing, not
+it, the pull stops with exit `4`, as answering no does. `--dry-run` writes nothing, not
 the file and not the state. The replaced file is kept as a single `<file>.bak`; see
 [Backups](/guides/commands/sync#backups-one-bak-per-file).
 
@@ -275,8 +286,8 @@ Vercel  prj_demo  development        local  .env.development
   ✓ recorded .evnx/platform/vercel.json (ids only, no values)
 ```
 
-`push` prints the plan and asks first. It has the same `--yes`, `--dry-run` and exit `2` /
-exit `4` rules as `pull`; `--dry-run` sends no request that carries a value.
+`push` prints the plan and asks first. It has the same `--yes`, `--dry-run` and exit `4`
+rules as `pull`; `--dry-run` sends no request that carries a value.
 
 | Plan row | What `push` does |
 |----------|------------------|
@@ -370,7 +381,7 @@ Error: this variable changed on Vercel since the last pull or push: LOG_LEVEL.
 `--token-file`, `--git-branch` and `--env` when they were given, so they look at what the
 push changed. Without `--target` they read development, whatever the push used. The last
 line reads "No verdict: Vercel holds a newer value" (it said "the server holds a newer
-version"). The exit code is still `14`. (This message is from the evnx 0.16.0 source, for a
+version"). The exit code is still `14`. (This message is from the evnx 0.16.1 source, for a
 `push --target production`; it was not run against Vercel for this page.)
 
 With no state file, `push` warns and goes ahead.
@@ -387,9 +398,9 @@ stays applied.
 |-----:|---------|
 | `0` | Done, or a dry run |
 | `1` | Vercel refused some variables (the rest stays applied) |
-| `2` | Could not run: a bad flag, no token, no project, or a prune that would remove most of an environment without `--prune-all` |
+| `2` | Could not run: a bad flag, no project, or a prune that would remove most of an environment without `--prune-all` |
 | `4` | You answered no to the question, or there was a question, no terminal and no `--yes` (it was `2` before v0.15.0) |
-| `10` | Vercel refused the token |
+| `10` | No token (**v0.16.1**; it was `2`), or Vercel refused the token |
 | `11` | The token may not do that |
 | `13` | Vercel could not be reached |
 | `14` | Changed on Vercel since your last pull or push |

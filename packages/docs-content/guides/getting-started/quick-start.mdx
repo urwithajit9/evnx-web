@@ -3,13 +3,13 @@ title: "Quick Start"
 section: getting-started
 order: 2
 publishedAt: "2024-03-15"
-updatedAt: "2026-11-27"
+updatedAt: "2026-12-06"
 excerpt: "Five minutes to your first evnx workflow — check, scan, template, validate and convert a real .env file."
 difficulty: beginner
 timeToComplete: "5 minutes"
 tags: ["getting-started", "scan", "validate", "convert"]
-commands: ["add", "add custom", "convert", "diff", "doctor", "init", "scan", "scan hook install", "scan rules add", "set", "sync", "validate"]
-evnxVersion: "0.16.0"
+commands: ["add", "add custom", "align", "convert", "diff", "doctor", "init", "scan", "scan hook install", "scan rules add", "set", "sync", "validate"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -17,7 +17,7 @@ draft: false
 
 By the end of this guide you'll have run a health check, scanned for secrets, made a
 `.env.example`, caught validation problems, and converted your `.env` to a Kubernetes
-Secret — all in under five minutes. Every output below is from evnx 0.16.0.
+Secret — all in under five minutes. Every output below is from evnx 0.16.1.
 
 ---
 
@@ -68,12 +68,13 @@ evnx add custom APP_NAME=my-app APP_ENV=development DEBUG=true DATABASE_URL STRI
 ✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
   ✓ created .evnx.toml with an empty [vars]: evnx add records new variables there
 …
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
   ✓ added 6 variable(s) to [vars] in .evnx.toml
 ✓ Added 6 custom variables to .env
 ```
 
-`.env` is mode `0600`, `.gitignore` covers every `.env*` file but the templates, and
-`.env.example` lists each name with a placeholder. A name given without a value, such as
+`.env` is mode `0600`, `.gitignore` covers every `.env*` file but the templates and the
+`.env.bak` copy `add` keeps, and `.env.example` lists each name with a placeholder. A name given without a value, such as
 `STRIPE_SECRET_KEY`, gets a placeholder in both files. Fill secrets in without typing them
 on the command line, where they would stay in your shell history:
 
@@ -140,7 +141,6 @@ Value for STRIPE_SECRET_KEY (1 of 1), Enter to skip: [hidden]
   evnx validate  Check environment configuration
 
   Files parsed ✓
-! .env.bak is a plaintext backup of .env, left out of the comparison between env files: delete it or keep it git-ignored
 ✓ All required variables present
 ✓ All checks passed
 ```
@@ -267,14 +267,18 @@ read the same `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.0
+    rev: v0.16.1
     hooks:
       - id: evnx-doctor           # .gitignore, permissions, .env syntax
       - id: evnx-scan-installed   # secrets in what is staged (step 3)
 ```
 
 A commit then fails on a doctor error, such as an env file git would commit; warnings
-do not block it. In a fresh clone with no `.env` yet, the doctor hook is skipped. The
+do not block it. In a fresh clone with no `.env` yet, the doctor hook is skipped. From
+0.16.1 there is also `evnx-align`, which fails a commit when `.env` is out of the
+template's order, and `evnx-validate` no longer blocks a fresh clone. See
+[`evnx align`](/guides/commands/align#as-a-pre-commit-hook) and
+[`evnx validate`](/guides/commands/validate#as-a-pre-commit-hook). The
 other hooks, and a setup without the framework, are in
 [Prevent secret leaks](/guides/use-cases/prevent-secret-leaks#layer-4--pre-commit-hook).
 
@@ -539,7 +543,7 @@ evnx convert --to github      # GitHub Actions secrets, to paste into the web fo
 evnx convert --to terraform   # Terraform variables file
 ```
 
-[evnx convert](/guides/commands/convert) lists all 14.
+[evnx convert](/guides/commands/convert) lists all 15.
 
 ---
 
@@ -587,6 +591,7 @@ evnx sync --yes
 ```
 
 ```text
+…
 · Force mode: using placeholder values and skipping prompts
 ✓ Added 2 variables to .env.example
 ```

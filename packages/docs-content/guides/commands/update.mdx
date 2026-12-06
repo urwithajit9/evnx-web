@@ -3,13 +3,13 @@ section: "commands"
 order: 18
 title: "evnx update"
 publishedAt: "2026-09-29"
-updatedAt: "2026-11-08"
+updatedAt: "2026-12-06"
 excerpt: "Find out whether a newer evnx exists, and get the upgrade command for the way you installed it."
 difficulty: "beginner"
 timeToComplete: "5 minutes"
 tags: ["update", "upgrade", "install", "version", "cli"]
 commands: ["update"]
-evnxVersion: "0.13.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -37,7 +37,8 @@ evnx update [--check | --list] [--json]
 | *(none)* | Works out how evnx was installed and prints that channel's upgrade command. **Contacts nothing.** |
 | `--check` | Asks `api.github.com` for the latest release and compares it with the running version |
 | `--list` | **v0.12.0+** — every copy of evnx on this machine, its version, which one runs, and how to remove the rest. **Contacts nothing.** See [More than one copy](#more-than-one-copy---list) |
-| `--json` | **v0.10.7+** — with `--check` (or **v0.12.0+** `--list`), the answer as JSON on stdout. Alone, a usage error |
+| `--json` | **v0.10.7+** — with `--check` (or **v0.12.0+** `--list`), the answer as JSON on stdout. Alone, an error (exit `2`) |
+| `--format <FORMAT>` | **v0.15.0** — `pretty` (default) or `json`; `--format json` is the same as `--json` |
 | `--quiet`, `-q` | Only the upgrade command; with `--check`, the status line and the command |
 
 ---
@@ -118,7 +119,7 @@ and a system Python that refuses pip (PEP 668) refused that command:
 ### When it cannot tell
 
 ```text
-  evnx 0.11.0
+  evnx 0.16.1
 
   note: could not tell how evnx was installed.
 
@@ -134,7 +135,11 @@ and a system Python that refuses pip (PEP 668) refused that command:
       script         curl -fsSL https://evnx.dev/install.sh | bash
 
   To see whether a newer version exists:  evnx update --check
+
+  This build's source was committed today.
 ```
+
+With `-q`, the same list without the heading and notes.
 
 <Callout type="warning" title="It admits this rather than guessing">
 Detection is a heuristic. You can symlink the binary anywhere, and `/usr/local/bin`
@@ -222,13 +227,15 @@ evnx update --check -q || echo "evnx is out of date (or could not check)"
 ```console
 $ evnx update --check --json
 {
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "schema": 1,
-  "installed": "0.10.7",
-  "latest": "0.10.7",
+  "installed": "0.16.1",
+  "latest": "0.16.1",
   "status": "current",
   "channel": "homebrew",
   "command": "brew upgrade evnx",
-  "release_url": "https://github.com/urwithajit9/evnx/releases/tag/v0.10.7"
+  "release_url": "https://github.com/urwithajit9/evnx/releases/tag/v0.16.1",
+  "other_copies": 0
 }
 ```
 
@@ -249,8 +256,15 @@ $ evnx update --check --json
 </Callout>
 
 The exit code is the same as without `--json`. When the check cannot run, nothing is
-printed on stdout and the exit code is `2`. `--json` without `--check` or `--list` is a
-usage error.
+printed on stdout and the exit code is `2`. Since v0.15.0 every JSON document starts with
+the `run` header (`tool`, `version`, `schema_version`, `ruleset`, `features`); `schema`
+stays `1`. `--json` without `--check` or `--list` is an error:
+
+```text
+Error: --format json goes with --check or --list: plain `evnx update` has no data to print
+
+No verdict: evnx stopped at the error above. This is not a clean result.
+```
 
 ### Why it asks GitHub and not a package registry
 
@@ -280,7 +294,7 @@ $ evnx update --list
 
   ▶ 0.10.0     /home/you/.npm-global/bin/evnx  (npm)
       → /home/you/.npm-global/lib/node_modules/@evnx/cli/bin/evnx
-    0.13.0     /home/you/.cargo/bin/evnx  (cargo, this one)
+    0.16.1     /home/you/.cargo/bin/evnx  (cargo, this one)
 
   ▶ is the copy that runs when you type `evnx`.
   ! the copy that runs is older than /home/you/.cargo/bin/evnx.
@@ -310,6 +324,7 @@ is not a failure. A script that wants to fail on a second copy reads the JSON:
 ```console
 $ evnx update --list --json
 {
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "copies": [
     {
       "channel": "npm",
@@ -328,7 +343,7 @@ $ evnx update --list --json
       "resolved": "/home/you/.cargo/bin/evnx",
       "runs": false,
       "this": true,
-      "version": "0.13.0",
+      "version": "0.16.1",
       "version_from": "self"
     }
   ],
@@ -379,7 +394,7 @@ Error: `--check` needs network support, and this build has none.
   It was compiled without the `cloud` or `migrate` feature — most likely with `cargo install evnx`, which uses no default features.
   Reinstall with `cargo install evnx --all-features`, or run `evnx update` on its own, which works offline.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 `default = []` means exactly that: with no features enabled, **no HTTP code is

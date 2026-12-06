@@ -3,13 +3,13 @@ section: "reference"
 order: 1
 title: ".env Syntax Reference"
 publishedAt: "2026-09-29"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "Exactly what evnx accepts in a .env file: the four quoting forms, which escapes resolve where, multiline values, variable expansion, and what does not work."
 difficulty: "intermediate"
 timeToComplete: "15 minutes"
 tags: ["reference", "syntax", "quoting", "multiline", "escaping", "parser"]
 commands: ["cloud run", "doctor", "parse", "run", "validate"]
-evnxVersion: "0.13.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/quick-start
 draft: false
@@ -179,7 +179,7 @@ word. For a file both tools read, say which you mean:
 | `PASS='ab$cd'` | `ab$cd` (single quotes, no expansion) | `ab$cd` |
 | `PASS=ab${cd}` | an error that names the line | (not covered here) |
 
-Checked with evnx 0.16.0:
+Checked with evnx 0.16.1:
 
 ```text
 $ evnx get PASS --env .env.u1 --reveal      # PASS=ab$cd
@@ -191,6 +191,8 @@ ab$cd
 $ evnx get PASS --env .env.u4 --reveal      # PASS=ab${cd}
 Error: PASS cannot be read from ./.env.u4: Line 1: Undefined variable: ${cd} is not defined
   `evnx validate` lists every problem.
+
+evnx did not print the value (exit 2).
 ```
 
 <Callout type="tip" title="A secret containing a dollar sign — single-quote it">
@@ -230,9 +232,9 @@ B=2              # A is 1 (it was 2 before 0.13.0)
 
 ```console
 $ evnx parse --values
-   1  B    1
-   2  A    1
-   3  B    2
+   1  B  duplicate  1
+   2  A  expands    1
+   3  B             2
 ```
 
 A `${VAR}` that names a variable assigned **below** it is an error that names the line
@@ -317,11 +319,11 @@ T=${my-key}      # → M
 
 ```console
 $ evnx parse --values
-   1  my        M
-   2  my.key    x
-   3  S         M.key
-   4  R         x
-   5  T         M
+   1  my               M
+   2  my.key           x
+   3  S       expands  M.key
+   4  R       expands  x
+   5  T       expands  M
 ```
 
 ---
@@ -349,9 +351,15 @@ because dropping it would hide a missing quote or a stray paste:
 
 ```bash
 KEY="value" junk
-#  → Invalid format at line 1: unexpected text after the closing ": `junk`
-#    — quote the whole value, or start a comment with #
 ```
+
+```console
+$ evnx parse
+✗ Line 1: Invalid format: unexpected text after the closing " (4 characters) — quote the whole value, or start a comment with #
+```
+
+The message counts the characters instead of printing them, so a pasted secret is not
+echoed.
 
 <Callout type="warning" title="Fixed in v0.10.0">
 Both examples at the top of this section are correct and **the second one did
@@ -399,8 +407,12 @@ line two
 """
 ```
 
-```
-Error: Invalid format at line 2: missing '=' separator
+```console
+$ evnx parse
+✗ Line 1: Invalid format: unexpected text after the closing " (1 character) — quote the whole value, or start a comment with #
+✗ Line 2: Invalid format: missing '=' separator
+✗ Line 3: Invalid format: missing '=' separator
+✗ Line 4: Invalid format: missing '=' separator
 ```
 
 Not supported, and not planned — an ordinary double-quoted multiline value covers the
@@ -418,8 +430,10 @@ API_KEY="never closes
 NEXT_KEY=value
 ```
 
-```
-Error: Unterminated quoted string at line 1
+```console
+$ evnx validate
+…
+Error: Failed to parse ./.env: Unterminated quoted string at line 1
 ```
 
 Worth knowing because the failure is reported at the line where the value **opened**,
@@ -462,4 +476,4 @@ such a reader; the measured table is in
 
 - [evnx validate](/guides/commands/validate) — checks a file parses and reports where it does not
 - [evnx doctor](/guides/commands/doctor) — the same syntax check as part of a wider health report
-- [evnx convert](/guides/commands/convert) — how these values are rendered into 14 other formats
+- [evnx convert](/guides/commands/convert) — how these values are rendered into 15 formats

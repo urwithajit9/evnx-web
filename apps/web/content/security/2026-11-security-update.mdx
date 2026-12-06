@@ -32,6 +32,8 @@
 
 **Deleting the latest version.** The server now accepts deleting the latest version of a vault when an older one exists, which makes the previous version the latest again. `evnx cloud delete-version` in 0.14.0 still refuses to delete the latest version; the CLI will offer this in a coming release.
 
+Updated for evnx 0.16.1: from 0.16.0, `evnx cloud delete-version --latest` (admin) deletes the latest version, and the version before it becomes the latest.
+
 ## What did not change
 
 - Secrets are still encrypted on your machine before upload. The server never had, and still does not have, your master password or plaintext values.

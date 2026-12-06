@@ -3,13 +3,13 @@ section: "commands"
 order: 3
 title: "evnx remove"
 publishedAt: "2026-11-08"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Reference for evnx remove: take a variable out of .env, and optionally the template and the contract, with a preview, a backup and a clear exit code."
 difficulty: "beginner"
 timeToComplete: "3 minutes"
 tags: ["remove", "reference", "cli", "environment-variables"]
-commands: ["add", "remove"]
-evnxVersion: "0.15.0"
+commands: ["add", "remove", "validate"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - commands/add
@@ -62,8 +62,9 @@ evnx rm <NAME>... [OPTIONS]
 |------|---------|
 | `0` | removed, or a dry run, or nothing to do with `--ignore-missing` |
 | `1` | **`--check` only**: a named variable is still in a file |
-| `2` | could not run or refused: a name that is not there, a file it cannot read, a malformed file, or no terminal to ask on |
-| `4` | you answered no to the confirmation |
+| `2` | could not run or refused: a name that is not there, a file it cannot read, a malformed file, a read-only env file |
+| `4` | you answered no to the confirmation, or a confirmation was needed and there is no terminal and no `--yes` |
+| `141` | output closed early (broken pipe) |
 
 `4` is the same code `restore`, `cloud pull` and (since 0.13.0) `evnx add` use for a
 declined confirmation.
@@ -84,13 +85,18 @@ $ evnx remove OLD_TOKEN --dry-run
 Dry run: nothing was written.
   ./.env             would remove OLD_TOKEN (line 3)
   still present in:
-    ./.env.example     OLD_TOKEN        add --template
-    .evnx.toml [vars]  OLD_TOKEN        add --contract
+    ./.env.example     OLD_TOKEN
+    .evnx.toml [vars]  OLD_TOKEN
+  to remove it there too, run:
+    evnx remove OLD_TOKEN --template
+    evnx remove OLD_TOKEN --contract
+! OLD_TOKEN is required in .evnx.toml [vars]: `evnx validate` will now report it missing. Add --contract to remove the declaration too.
 ```
 
 The `file` line says which file was resolved and where the choice came from
-(`default`, `--env-name`, or `[defaults] env_name`). The last column of the
-"still present" list is the flag that clears that place.
+(`default`, `--env-name`, or `[defaults] env_name`). Under "still present" the run
+prints the command that clears each place. A name the contract marks as required gets
+a warning: once it is gone from `.env`, `evnx validate` reports it missing.
 
 ### Every place at once
 
@@ -137,11 +143,16 @@ Exit `2`.
 $ evnx remove OLD_TOKEN --yes
   config    .evnx.toml
   file      /tmp/rm1/.env (default)
+! OLD_TOKEN is required in .evnx.toml [vars]: `evnx validate` will now report it missing. Add --contract to remove the declaration too.
 ✓ ./.env             removed OLD_TOKEN (line 3)   backup ./.env.bak
   still present in:
-    ./.env.example     OLD_TOKEN        add --template
-    .evnx.toml [vars]  OLD_TOKEN        add --contract
-· The value still exists in git history, older vault versions and any .bak copy. Rotate it at the provider if it was ever real.
+    ./.env.example     OLD_TOKEN
+    .evnx.toml [vars]  OLD_TOKEN
+  to remove it there too, run:
+    evnx remove OLD_TOKEN --template
+    evnx remove OLD_TOKEN --contract
+· The value still exists in ./.env.bak, in git history and in older vault versions. Rotate it at the provider if it was ever real.
+  undo: evnx undo .env   delete the copy: evnx undo --clear .env
 ```
 
 <Callout type="warning">
@@ -174,17 +185,21 @@ $ evnx remove OLD_TOKEN </dev/null
   file      /tmp/rm1/.env (default)
   ./.env             would remove OLD_TOKEN (line 3)
   still present in:
-    ./.env.example     OLD_TOKEN        add --template
-    .evnx.toml [vars]  OLD_TOKEN        add --contract
+    ./.env.example     OLD_TOKEN
+    .evnx.toml [vars]  OLD_TOKEN
+  to remove it there too, run:
+    evnx remove OLD_TOKEN --template
+    evnx remove OLD_TOKEN --contract
+! OLD_TOKEN is required in .evnx.toml [vars]: `evnx validate` will now report it missing. Add --contract to remove the declaration too.
 Error: there is no terminal to confirm with.
 
 Add --yes (-y) to go ahead without being asked:
   evnx remove OLD_TOKEN --yes
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
 ```
 
-That exits `2`. In a script, pass `--yes`, or run `--dry-run` first.
+That exits `4`, the code for a confirmation that was needed and not given. In a script, pass `--yes`, or run `--dry-run` first.
 
 ### A name that is not there
 
@@ -194,7 +209,7 @@ $ evnx remove NOPE --yes
 Error: NOPE is not in ./.env.
 Pass --ignore-missing to treat a missing name as already removed.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Exit `2`. With `--ignore-missing` the run prints `Nothing to remove.` and exits `0`,
@@ -205,6 +220,7 @@ so a script can run twice.
 ```console
 $ evnx rm 'TEST_*' --yes --json
 {
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "backups": [
     "./.env.bak"
   ],
@@ -292,7 +308,7 @@ evnx remove --check OLD_TOKEN --json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "check": true,
   "checked": ["./.env", "./.env.example", ".evnx.toml [vars]"],
   "clean": false,

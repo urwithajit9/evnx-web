@@ -8,7 +8,7 @@ difficulty: beginner
 timeToComplete: "3 minutes"
 tags: ["config", "evnx-toml", "settings", "debugging", "evnx"]
 commands: ["config show", "scan"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -68,6 +68,7 @@ $ evnx config show
   backup.keep                3                              default
   cloud.vault                unset                          default
   cloud.file                 unset                          default
+  spec.hints                 true                           default
   vars                       0                              default
   verbose                    false                          default
   quiet                      false                          default
@@ -159,6 +160,7 @@ A server URL that does not validate is refused without being quoted, and the run
 ```text
 $ EVNX_SERVER='http://evil.example.com/x' evnx config show
 Error: the server setting from env EVNX_SERVER is not a valid server URL (the value is not shown)
+
 No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
@@ -171,7 +173,7 @@ and any `warnings` for unknown keys:
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.16.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "files": [
     { "role": "project", "path": ".evnx.toml" },
     { "role": "user", "path": "/home/you/.config/evnx/config.toml" },

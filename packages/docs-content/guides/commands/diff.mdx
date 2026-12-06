@@ -3,13 +3,13 @@ section: "commands"
 order: 4
 title: "evnx diff"
 publishedAt: "2026-03-11"
-updatedAt: "2026-11-19"
+updatedAt: "2026-12-06"
 excerpt: "Compare .env with its template by key name, or two environments by key and value. Values stay hidden unless asked for; --fail-on picks what fails the run, so the exit code is a CI gate."
 difficulty: "beginner"
 timeToComplete: "6 minutes"
 tags: ["diff", "reference", "cli", "env", "security", "ci-cd"]
 commands: ["diff", "init", "spec", "sync"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -24,7 +24,7 @@ draft: false
   does one lack, and which **values** differ?
 
 Values are never printed unless you pass `--show-values`, and even then secrets stay
-masked. Every output on this page was checked against evnx 0.13.0.
+masked. Every output on this page was checked against evnx 0.16.1.
 
 <Callout type="warning" title="Changed in v0.15.0: the left file is printed first">
 `evnx diff A B` compares two files. In the "Different values" section, the **left** file's
@@ -145,6 +145,8 @@ needs values to be compared, so against a template it is refused unless you add 
 Error: --fail-on different needs values to be compared, and against a template diff compares key names only.
 
 Add --values to compare them, or compare two environments with --against NAME.
+
+No verdict: evnx did not run. This is not a clean result.
 ```
 
 ### Comparing values against the template: `--values`
@@ -252,7 +254,7 @@ evnx diff --format json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 2, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 2, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "schema_version": 2,
   "compared": "keys",
   "missing": [
@@ -415,7 +417,7 @@ For a pre-commit hook, use the one evnx ships:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.0
+    rev: v0.16.1
     hooks:
       - id: evnx-diff
 ```
@@ -485,6 +487,8 @@ when it is absent from staging, and it counts towards the exit code. See
 Error: ./.env does not exist
 
 Create it with `evnx init`, or point at another file with --env.
+
+No verdict: a file evnx needed was not found. This is not a clean result.
 ```
 
 Exit 2. In a fresh clone that is expected: create `.env` from the template with
@@ -494,6 +498,8 @@ Exit 2. In a fresh clone that is expected: create `.env` from the template with
 
 ```text
 Error: Failed to parse ./bad.env: Invalid format at line 2: missing '=' separator
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Exit 2. Fix the named line. Comments (`#`), blank lines and an `export` prefix are allowed.

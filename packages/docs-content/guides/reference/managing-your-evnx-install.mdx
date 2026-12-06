@@ -3,13 +3,13 @@ title: "Managing your evnx install"
 section: reference
 order: 11
 publishedAt: "2026-10-23"
-updatedAt: "2026-11-19"
+updatedAt: "2026-12-06"
 excerpt: "Every install channel with its upgrade and uninstall command, how to find out which evnx you are actually running, and fixes for the problems people really hit: an old version after upgrading, pip refusing to install, pipx not linking, missing cloud commands."
 difficulty: beginner
 timeToComplete: "10 minutes"
 tags: ["install", "upgrade", "uninstall", "troubleshooting", "path", "pipx", "npm", "homebrew", "winget"]
-commands: ["cloud", "cloud run", "cloud status", "commands", "migrate", "platform", "scan", "update"]
-evnxVersion: "0.15.0"
+commands: ["cloud", "cloud run", "cloud status", "commands", "migrate", "platform", "scan", "scan rules add", "scan rules update", "update"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -73,7 +73,9 @@ It contacts nothing and exits `0` however many copies it finds; `--json` gives `
 
 ```bash
 evnx update --list
-``` See [`evnx update`](/guides/commands/update) for the details.
+```
+
+See [`evnx update`](/guides/commands/update) for the details.
 
 **4. Optionally, which features this build has** (0.10.0 and later):
 
@@ -82,8 +84,8 @@ evnx commands
 ```
 
 ```text
-  evnx 0.13.0
-  built with: net, migrate, backup, cloud
+  evnx 0.16.1
+  built with: backup, cloud, migrate, net
 ```
 
 Two binaries with the same version number can have different commands: `cloud`,
@@ -114,7 +116,7 @@ And where each one puts the binary, which is how you recognise it in `type -a ev
 
 | Channel | Where the binary lives |
 |---|---|
-| Install script | `/usr/local/bin/evnx` if that folder is writable, otherwise `~/.local/bin/evnx` if that folder exists, otherwise `/usr/local/bin/evnx` via `sudo` |
+| Install script | `/usr/local/bin/evnx` if that folder is writable, otherwise `~/.local/bin/evnx` (the folder is created if missing); `EVNX_INSTALL_DIR` names another folder |
 | Homebrew | `/opt/homebrew/bin` on Apple Silicon; `/usr/local/bin`, linking into `/usr/local/Cellar/evnx/…`, on Intel macs; `/home/linuxbrew/.linuxbrew/bin` on Linux |
 | npm | the `bin` folder under `npm prefix -g`, for example `~/.npm-global/bin`. The real binary is inside `node_modules/@evnx/` |
 | pipx | `~/.local/bin/evnx`, a symlink into `~/.local/share/pipx/venvs/evnx/` (`~/.local/pipx/venvs/` on older pipx) |
@@ -130,9 +132,25 @@ curl -fsSL https://evnx.dev/install.sh | bash
 ```
 
 It supports Linux (x86_64 and arm64, glibc or musl, detected for you) and macOS
-(Intel and Apple Silicon). It always installs the **latest** release, verifies the
-download's SHA-256 checksum before installing, and refuses to continue if the
-checksum is missing or wrong.
+(Intel and Apple Silicon). It installs the **latest** release, or the one
+`EVNX_VERSION` names, verifies the download's SHA-256 checksum before installing, and
+refuses to continue if the checksum is missing or wrong.
+
+```bash
+curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
+```
+
+| Variable | Effect |
+|---|---|
+| `EVNX_VERSION=0.16.1` | Install this release instead of the latest |
+| `EVNX_INSTALL_DIR=/opt/bin` | Install into this folder. Only then is `sudo` used, when the folder is not writable |
+| `EVNX_MODIFY_PATH=1` | When the folder is not on `PATH`, add the `PATH` line to your shell profile without asking |
+
+The script reports the file it installed (`✓ Installed evnx 0.16.1 to …`), not whichever
+`evnx` is first on `PATH`, and names another copy that runs ahead of it, with the command
+that removes it. It never replaces a copy that Homebrew, npm or pip owns: it stops and
+prints that manager's upgrade command. It also writes `install-receipt.json` beside evnx's
+other settings, so `evnx update` knows the copy came from the script.
 
 To upgrade, run it again: it overwrites the file in place. To uninstall, delete that
 file:
@@ -144,12 +162,12 @@ rm ~/.local/bin/evnx
 Use `sudo rm /usr/local/bin/evnx` if it went there instead. `type -a evnx` tells you
 which one you have.
 
-<Callout type="warning" title="It does not edit your PATH">
-The script never changes your shell profile. If it installs to `~/.local/bin` and
-that folder is not on `PATH`, add it yourself:
-`export PATH="$HOME/.local/bin:$PATH"` in `~/.bashrc` or `~/.zshrc`. (An older
-version of the installation guide said it was "added to PATH automatically". It
-never was.)
+<Callout type="warning" title="It edits your profile only when you say so">
+If the folder it installed to is not on `PATH`, the script prints the `export PATH=…` line
+for this terminal. At a terminal it asks before adding that line to `~/.bashrc`, `~/.zshrc`,
+`~/.bash_profile` (bash on macOS) or fish's `config.fish`; the default is no. Through a pipe
+with no terminal it only prints the line, unless `EVNX_MODIFY_PATH=1` is set. The install
+still exits `0`: the file is in place.
 </Callout>
 
 ### Homebrew
@@ -292,7 +310,7 @@ straight past them, which is harmless: each later release contains their fixes.
 ### Docker
 
 ```bash
-docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.10.18 scan
+docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 scan
 ```
 
 There is nothing to uninstall but the image. **Pin a version tag** in anything
@@ -346,7 +364,8 @@ the same, and so is this.
 
 It reaches the network only when you run a command whose job is to: `evnx cloud` and
 the account commands that go with it (`auth`, `org`, `vault`), `evnx update --check`,
-`evnx migrate --to github-actions`, `evnx scan packs`, and `evnx platform`.
+`evnx migrate --to github`, `evnx scan rules add` and `evnx scan rules update` (which
+download a rule pack), and `evnx platform`.
 `evnx scan` itself never touches the network, which is what makes it safe in a
 pre-commit hook and in CI.
 
@@ -442,9 +461,9 @@ pipx install evnx
 
 On macOS, `brew install pipx`.
 
-Note that if `evnx update` listed `pip install --upgrade evnx` as one of two options
-and you are on such a system, the **other** option was the right one. See the next
-problem but one.
+On such a system, `evnx update` never suggests `pip install --upgrade` for a pip copy: it
+says pip cannot upgrade it and tells you to move to pipx (`pipx install evnx`), then remove
+the old copy.
 
 ### pipx says `File exists at ~/.local/bin/evnx … Not modifying`
 
@@ -477,26 +496,29 @@ pipx install --force evnx
 
 Also: `pipx install --upgrade evnx` is not a pipx command. It is `pipx upgrade evnx`.
 
-### `evnx update` says "the install script or pip: both write to this folder"
+### `evnx update` names the wrong channel
+
+`evnx update` reads `install-receipt.json`, which the install script writes, and
+otherwise works it out from where the binary lives. A binary in `~/.local/bin` or
+`/usr/local/bin` with no pip record is taken to be the install script's:
 
 ```text
-  Installed via the install script or pip: both write to this folder.
-  Upgrade with the one you used:
+  evnx 0.16.1
 
-      pip            pip install --upgrade evnx
-      script         curl -fsSL https://evnx.dev/install.sh | bash
+  Installed via the install script. Upgrade with:
+
+      curl -fsSL https://evnx.dev/install.sh | bash
 ```
 
-The binary is in `~/.local/bin` or `/usr/local/bin`, where both channels write, and
-evnx found no pip record to settle it. To check yourself:
+If you installed it with pip, check for pip's record:
 
 ```bash
 ls ~/.local/lib/python3*/site-packages/ | grep -i '^evnx-'
 ```
 
-If that prints nothing, **pip did not install it**: pip always leaves an
-`evnx-<version>.dist-info` folder. Use the script line. On a machine that refuses
-`pip install` (previous section), the script line is the only one that can apply.
+pip always leaves an `evnx-<version>.dist-info` folder. If that prints nothing, pip did
+not install the copy that runs. When evnx cannot tell at all, it says "could not tell how
+evnx was installed" and lists every channel's command to pick from.
 
 ### No `auth`, `vault` or `cloud` commands
 
@@ -562,42 +584,59 @@ points at the release binaries; use one of those or `cargo install`.
 
 ### The install script asks for `sudo`
 
-```text
-[WARN] Need sudo permission to install to /usr/local/bin
-```
-
-The script installs to `~/.local/bin` only if that folder **already exists** and is
-writable. Create it, and run the script again to install without `sudo`:
-
-```bash
-mkdir -p ~/.local/bin
-```
-
-Then make sure `~/.local/bin` is on your `PATH`.
-
-### The install script says `Installation failed - binary not found in PATH`
+The current script uses `sudo` only for a folder you name with `EVNX_INSTALL_DIR` that
+you cannot write:
 
 ```text
-[ERROR] Installation failed - binary not found in PATH
+[WARN] /opt/bin is not writable (EVNX_INSTALL_DIR): using sudo
 ```
 
-Despite the wording, the file **was** installed. The script then looked for `evnx` on
-your `PATH`, did not find it, and stopped before it could print its hint about
-`PATH`. Add the folder it reported (`Installing to …`) to your `PATH` and open a new
-terminal.
+Without it, a fresh account installs into `~/.local/bin`, created if missing. An older
+copy of the script asked for `sudo` when `~/.local/bin` did not exist yet; fetch the
+script again.
 
-### The install script reported the wrong version
+### The install script says the folder is not on your `PATH`
 
-The `Installed version:` line runs whichever `evnx` comes first on your `PATH`, not
-necessarily the file it just installed. If it prints an older number, you have a
-second copy ahead of it. See the first problem in this section.
+```text
+[WARN] /home/you/.local/bin is not on your PATH, so `evnx` is not found yet.
+
+  Use it now (this terminal only):
+    export PATH="$HOME/.local/bin:$PATH"
+```
+
+The file **was** installed, and the script exits `0`. Run the `export` line, then keep it
+in your profile: answer `y` when the script asks, set `EVNX_MODIFY_PATH=1`, or add the
+line yourself. Older copies of the script ended here with `Installation failed - binary
+not found in PATH`, which was wrong in the same way.
+
+### The install script says another evnx comes first
+
+```text
+[WARN] Another evnx comes first on your PATH, so typing `evnx` runs it, not this one:
+       /home/you/.npm-global/bin/evnx (version 0.10.0)
+       Remove it:  npm uninstall -g @evnx/cli
+       Then check: type -a evnx
+```
+
+The script reports the version of the file it wrote (`[INFO] ✓ Installed evnx … to …`), so this
+warning is the sign of a second copy. Remove it as the line says; see the first problem in
+this section.
 
 ### On an Intel Mac with Homebrew, I ran the install script
 
 On Intel Macs Homebrew owns `/usr/local/bin`, and that folder is usually writable by
-you, so the install script writes there. It **replaces Homebrew's link** with its
-own file. `brew upgrade evnx` then upgrades a copy that is no longer linked, and
-nothing changes. Restore Homebrew's link:
+you. The current script sees that `/usr/local/bin/evnx` is a Homebrew link and stops:
+
+```text
+[ERROR] /usr/local/bin/evnx belongs to Homebrew, so this script will not replace it.
+       Upgrade it there:  brew upgrade evnx
+       Or install beside it:  EVNX_INSTALL_DIR=$HOME/.local/bin (then remove one copy).
+       Nothing was installed.
+```
+
+An older copy of the script replaced Homebrew's link with its own file, so
+`brew upgrade evnx` then upgraded a copy that was no longer linked. If that happened,
+restore Homebrew's link:
 
 ```bash
 brew link --overwrite evnx
@@ -642,7 +681,7 @@ xattr -d com.apple.quarantine ./evnx
 A proxy that inspects TLS re-signs every connection with your organisation's own certificate
 authority. evnx trusts a bundled set of public roots, so it refuses that certificate, and a
 command that reaches the network (`evnx cloud`, `evnx update --check`,
-`evnx migrate --to github`, `evnx scan packs`, `evnx platform`) fails with an
+`evnx migrate --to github`, `evnx scan rules add`, `evnx platform`) fails with an
 unknown-issuer error. **v0.14.0+** — the error says what to do, and `evnx cloud` exits `13`:
 
 ```text

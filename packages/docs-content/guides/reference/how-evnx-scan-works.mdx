@@ -3,24 +3,26 @@ title: "How evnx scan works"
 section: reference
 order: 18
 publishedAt: "2026-11-06"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "The scanner from the inside: how files are chosen and decoded, how the detection engine decides what is a secret, how git decides what is reported, and where each part lives in the source. Written for anyone changing scan, or trying to understand a result it gave."
 difficulty: advanced
 timeToComplete: "15 minutes"
 tags: ["scan", "secrets", "architecture", "reference", "rust", "evnx"]
 commands: ["scan", "scan hook install"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - commands/scan
 draft: false
 ---
 
-<Callout type="info" title="Describes evnx 0.13.0">
+<Callout type="info" title="Checked against evnx 0.16.1">
 The detection engine lives in `core/secretscan/engine.rs`; `utils/patterns.rs` is gone. New
 in 0.13.0: rules are data, severity is separate from confidence, names are read in YAML,
 JSON and TOML, allow markers and a baseline, `--staged` and `scan hook`, and rule files and
 packs. 0.13.0 also fixes a hang on projects with thousands of gitignored files (see
-[Talking to git](#talking-to-git)).
+[Talking to git](#talking-to-git)). Later releases are marked where they changed
+something: 0.16.0 added history scans and decoded values, and 0.16.1 changed how files are
+named in fingerprints, how far an allow marker reaches, and the next steps.
 </Callout>
 
 `evnx scan` answers one question: **is it safe to push this?** It walks your files,
@@ -69,11 +71,19 @@ staged diff or a parsed YAML file later.
 
 Four settings can *weaken* a scan: `severity`, `confidence`, `exclude` and `disable`. The file they
 live in is committed, so one commit could narrow scanning for everyone who clones the
-repository. Scan prints which of them are in force, and that line survives `-q`.
+repository. Scan prints which of them are in force on its `config` line. **v0.16.1**: `-q`
+hides that line, and a config that weakens the scan is said as a warning instead:
+
+```text
+$ evnx scan -q app.yml
+! .evnx.toml weakens this scan: scan.severity=high
+```
 
 Rule files, the baseline and `rules.lock` are not `[scan]` settings. `.evnx/rules/`,
 `.evnx/rules.lock` and `.evnx/baseline.json` are found beside the `.evnx.toml` in force, so a
-scan from a subfolder uses the project's.
+scan from a subfolder uses the project's. **v0.16.1**: with no `.evnx.toml`, they are found at
+the top of the git repository, not in the current folder, so `--update-baseline` from a
+subfolder updates the root's baseline.
 
 A `.evnx.toml` that does not parse is exit 2, not 1. For scan, 1 means "secrets found",
 and a broken config must not look like a finding.
@@ -85,7 +95,10 @@ and a broken config must not look like a finding.
 - **A file you name is always read**, whatever the exclusions, the extension list or the
   size limit say. It is the file you asked about.
 - **A folder is walked** in a stable order, without following symlinks.
-- The walk always skips `.git`, `node_modules`, `target`, `dist` and `build`, and also
+- The walk always skips `.git`, `node_modules`, `target`, `dist`, `build`, `.next`, `.nuxt`,
+  `.turbo`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache` and `.tox`
+  (the last four are **v0.16.1**), Python virtualenvs and dependency `vendor` folders,
+  unless git tracks files inside them (`--include-dir` walks one anyway). It also
   skips templates (`.env.example` and friends, which exist to hold fake values),
   editor swap files, and evnx's own encrypted backups. **v0.16.0**: it also leaves out
   evnx's own files in `.evnx/` (`is_evnx_own_file`): the rule files in `.evnx/rules/`,
@@ -177,12 +190,19 @@ pub fn scan_text(text: &str, ctx: &Context) -> Vec<Found>
 
 pub struct Context<'a> {
     pub path: &'a str,                  // used in locations: "./.env:4 (API_KEY)"
-    pub kind: Kind,                     // Dotenv or Text
+    pub kind: Kind,                     // how the text is read
     pub document: Option<&'a Document>, // an already-parsed .env, if the caller has one
+    pub leaves: Option<&'a [Leaf]>,     // the same for a structured file
     pub registry: &'a DetectorRegistry, // rules, disabled set, the [vars] contract
+    pub rules_only: bool,               // format rules only (a lockfile)
 }
 
-pub struct Found { pub line: usize, pub variable: Option<String>, pub detection: Detection }
+pub struct Found {
+    pub line: usize,
+    pub variable: Option<String>,
+    pub detection: Detection,
+    pub encoded: Option<&'static str>,  // "base64", "hex" or "url" for a decoded value
+}
 ```
 
 Text goes in, and detections come out with their line and, for a `.env`, their variable.
@@ -255,7 +275,9 @@ random base64 decode to binary and are dropped before any rule sees them. The te
 checked against the **format rules only**: fixed prefixes, private-key headers, connection
 strings. Never names or entropy, because decoded random bytes always look random. One file
 offers at most 10,000 candidates, so a minified bundle costs a bounded amount. A finding
-from a decoded value carries `encoded` (`base64`, `hex` or `url`).
+from a decoded value carries `encoded` (`base64`, `hex` or `url`). **v0.16.1**: a
+percent-encoded value that holds a key (`k%3Dsk_live_…%26x%3D1`) is one finding, not one as
+written and one decoded.
 
 ### Stand-ins with a checksum
 
@@ -299,9 +321,12 @@ matched only the key.
    severity is how bad, confidence is how sure; both must pass). This happens here, not at
    render time, so the count, the JSON summary and the exit code describe the same set.
 4. **Allow markers and the baseline.** A finding with a matching `evnx:allow <rule-id>`
-   marker on its line or the line above is `allowed`. One whose fingerprint (BLAKE3 of the
-   rule id, the file, and the variable name or line text) is in `.evnx/baseline.json` is
-   `known`. Both are listed in the JSON's `allowed` and `known` arrays, counted in the
+   marker is `allowed`. A marker at the end of a line covers that line only (**v0.16.1**; it
+   used to cover the next line too); a marker on a line of its own covers the line below.
+   One whose fingerprint (BLAKE3 of the rule id, the file, and the variable name or line
+   text) is in `.evnx/baseline.json` is `known`. **v0.16.1**: the file in a fingerprint is
+   named from the project root, so `cd sub && evnx scan ..` matches a baseline written at the
+   root. Both are listed in the JSON's `allowed` and `known` arrays, counted in the
    summary, and left out of `findings`, `summary.total` and the exit code.
 5. **Context hints** (**v0.16.0**, `scan/context.rs`). A value on a line that passes it to an
    `Authorization` or `Bearer` header, an HTTP client call or a credentialed connection
@@ -322,13 +347,26 @@ writes `pretty`, `json`, `sarif` or `github`, and the run exits:
 |---|---|
 | 0 | nothing new at or above `--severity` and `--confidence`; also a run with nothing staged, and `--update-baseline` |
 | 1 | findings (0 with `--exit-zero`) |
-| 2 | no verdict: a bad path, an empty walk, a broken config, a rule that does not compile, a pack that no longer matches `rules.lock`, `--staged` or `--history` outside a repository |
+| 2 | no verdict: a bad path (with `--staged` too, when git does not know it, **v0.16.1**), an empty walk, a broken config, a rule that does not compile, a pack that no longer matches `rules.lock`, `--staged` or `--history` outside a repository |
 
 **v0.16.0**: the next steps depend on what matched and on git. A history rewrite (revoke,
 `git filter-repo`, force push) is advised only for a value matched by a format rule with high
 confidence, in a file that a commit on some branch or tag holds (or outside a repository).
 A weaker committed finding gets "Check `<file>`", and a file that is staged but in no commit
 gets "Unstage `<file>`".
+
+**v0.16.1**: outside a git repository there is no `git filter-repo` or force push; the advice
+is to remove the keys from the history of the repository the files live in, if any. In a
+repository, a source file such as `app.yml` is no longer removed from all history: the advice
+is `git filter-repo --replace-text`, which keeps the file and removes the key. Env files and
+key files are still removed whole, and a repository with no remote is not told to force push:
+
+```text
+Next steps:
+  1. Revoke or rotate the keys above — assume they are compromised
+  2. Remove the keys from the history of app.yml: git filter-repo --replace-text keys.txt, with one line per key in keys.txt: <the key>==>REMOVED
+  3. This repository has no remote, so no force push is needed
+```
 
 ## Scanning what a commit records
 
@@ -339,7 +377,8 @@ Instead of walking the disk it asks git for the index and reads every staged blo
 - It scans what the next commit records, not the working tree. A secret staged and then
   edited out on disk is still found; an unstaged one is not.
 - Staged files are scanned whatever `.gitignore` says, and findings carry `"git": "staged"`.
-- Nothing staged is exit 0. Outside a repository it is exit 2.
+- Nothing staged is exit 0. Outside a repository it is exit 2, and so is a path that does
+  not exist and that git does not know (**v0.16.1**; it was "nothing staged", exit 0).
 - The advice changes: for a file no commit holds, `git restore --staged`, not
   `git filter-repo` (**v0.16.0**: a staged change to a file that is already in a commit
   keeps the history steps).
@@ -365,6 +404,8 @@ with the same blob reader as `--staged` (`scan/git_blobs.rs`, one `git cat-file 
   (`scan/history_state.rs`, `.git/evnx/history.json`): it reads only the commits made since,
   unless the rule set (`rules_digest`), the scan settings or the baseline changed. `--full`
   reads everything.
+- **v0.16.1**: in a repository with no commit yet, it says "no commits yet, nothing scanned"
+  and exits 0.
 
 `evnx scan hook install --pre-push` adds a `pre-push` hook that runs it on what each pushed
 ref adds beyond the remote; `EVNX_SCAN_BYPASS="<reason>"` pushes anyway and logs the reason
@@ -386,6 +427,7 @@ to `.git/evnx/bypass.log`. See [Scanning git history](/guides/commands/scan#scan
 | change the confidence hints | `scan/context.rs` |
 | change how history is read | `scan/history.rs`, `scan/history_state.rs`, `scan/git_blobs.rs` |
 | change what is reported, or how it is masked | `scan/runner.rs` (`add_finding`) |
+| change allow markers or fingerprints | `scan/suppress.rs` |
 | change a format or the advice | `scan/output.rs` |
 
 Everything in the 0.13.0 list plugs into the engine rather than beside it:

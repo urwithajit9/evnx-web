@@ -8,7 +8,7 @@ difficulty: beginner
 timeToComplete: "3 minutes"
 tags: ["get", "set", "env", "secrets", "scripts", "evnx"]
 commands: ["get", "run"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -83,8 +83,11 @@ Error: API_TOKEN looks like a secret, so evnx did not print it.
   To print it anyway:   evnx get API_TOKEN --reveal
   To test that it is set:   evnx get API_TOKEN --exists
 
-evnx stopped before making changes (exit 4). Run one of the commands above.
+evnx did not print the value (exit 4). Run one of the commands above.
 ```
+
+**v0.16.1**: the last line said "evnx stopped before making changes", though `get` never
+changes anything. A name on a line evnx cannot read ends the same way (still exit `2`).
 
 `--reveal` prints it. `--exists` answers "is it there" in the exit code and prints nothing,
 secret or not.
@@ -112,11 +115,12 @@ That is a plain "not there", not an error. A missing file or a usage mistake is 
 ## JSON
 
 `--json` prints one document with the `run` header, then whether the name was found, whether
-it looks secret and the value. For a secret, `value` is `null` unless you pass `--reveal`:
+it looks secret and the value. For a secret, `value` is `null` unless you pass `--reveal`, and
+the command still prints the refusal on stderr and exits `4`:
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "file": "./.env",
   "name": "PORT",
   "found": true,

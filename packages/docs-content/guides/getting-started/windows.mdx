@@ -3,13 +3,13 @@ title: "evnx on Windows"
 section: getting-started
 order: 1.7
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-06"
 excerpt: "Install evnx on Windows with winget, Scoop, npm, pipx or uv, then use it from PowerShell: quoting, setting variables, evnx run, git hooks, CRLF and UTF-16 files, file permissions and PATH problems."
 difficulty: beginner
 timeToComplete: "15 minutes"
 tags: ["windows", "powershell", "winget", "scoop", "install", "git-hooks"]
 commands: ["cloud", "doctor", "get", "parse", "run", "scan", "scan hook", "scan hook install", "scan hook status", "scan hook uninstall", "set", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -20,12 +20,12 @@ covers the install channels, the PowerShell habits that trip people up, and the 
 places where Windows behaves differently from Linux and macOS.
 
 <Callout type="warning" title="Read this first: what was tested where">
-Every evnx output on this page was produced by evnx 0.16.0 **on Linux**. The commands
+Every evnx output on this page was produced by evnx 0.16.1 **on Linux**. The commands
 behave the same on Windows except for paths (`.\.env` instead of `./.env`) and the
 points in sections 4 to 7, which say so. Nothing here was run on a Windows machine. The
 install facts come from the [installation page](/guides/getting-started/installation)
 and the official winget, Scoop, npm, pipx and uv docs. Statements about what evnx does
-on Windows come from reading the evnx 0.16.0 source and changelog, and are marked as
+on Windows come from reading the evnx 0.16.1 source and changelog, and are marked as
 such. If your Windows result differs from this page, trust your result and tell us.
 </Callout>
 
@@ -80,7 +80,7 @@ evnx --version
 ```
 
 ```text
-evnx 0.16.0
+evnx 0.16.1
 ```
 
 If you suspect two copies, `Get-Command evnx -All` lists every one PowerShell can see,
@@ -350,7 +350,7 @@ commands that write a `.env` write UTF-8.
 
 On Linux and macOS evnx makes secret files mode `600` and `evnx doctor` warns about
 anything looser. Windows has no such modes. What evnx does there is **read from its
-0.16.0 source and changelog, not from a Windows run**:
+0.16.1 source and changelog, not from a Windows run**:
 
 - **Writing.** When evnx writes a file that holds secrets (`.env`, backups, `credentials.json`
   for `evnx cloud`) it runs `icacls <file> /reset`, then `icacls <file> /inheritance:r
@@ -439,7 +439,7 @@ Official pages only.
 - PowerShell: [environment variables](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables), [quoting rules](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_quoting_rules), [character encoding](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_character_encoding)
 - Git: [githooks](https://git-scm.com/docs/githooks), [gitattributes](https://git-scm.com/docs/gitattributes)
 - Git for Windows: [home page](https://gitforwindows.org/)
-- evnx: the `evnx run`, `evnx parse` and `evnx scan hook` help text, the runs shown above, and the 0.16.0 source and `CHANGELOG.md` shipped in the PyPI source distribution
+- evnx: the `evnx run`, `evnx parse` and `evnx scan hook` help text, the runs shown above, and the 0.16.1 source and `CHANGELOG.md`
 - evnx on PyPI: [evnx](https://pypi.org/project/evnx/) and npm: [@evnx/cli](https://www.npmjs.com/package/@evnx/cli), for the package contents
 
 Next: [Installing evnx](/guides/getting-started/installation),

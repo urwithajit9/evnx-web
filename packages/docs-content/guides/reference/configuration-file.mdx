@@ -3,13 +3,13 @@ title: ".evnx.toml Configuration"
 section: reference
 order: 1
 publishedAt: "2024-03-15"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "Complete reference for .evnx.toml — the optional project-level policy file. Seven sections, how they combine with flags, and why a config that weakens scanning announces itself."
 difficulty: intermediate
 timeToComplete: "10 minutes"
 tags: ["configuration", "toml", "reference", "scan", "validate"]
-commands: ["backup", "cloud link", "config show", "convert", "diff", "platform", "scan", "scan rules list", "spec init", "sync", "validate"]
-evnxVersion: "0.15.0"
+commands: ["add", "backup", "cloud link", "cloud run", "config show", "convert", "diff", "init", "platform", "scan", "scan rules list", "spec init", "sync", "validate"]
+evnxVersion: "0.16.1"
 prerequisites:
   - commands/scan
   - commands/validate
@@ -108,7 +108,8 @@ what kind of setting it is.
 
 Booleans can be tightened by a flag but never loosened. There is no `--no-strict`, so "off"
 and "unspecified" arrive identically, and evnx resolves that ambiguity toward the stricter
-reading — these booleans are all guards.
+reading — these booleans are all guards. `validate_formats` is the one that is on by default:
+`--no-formats` or `validate_formats = false` turns it off.
 
 Lists combine because `[scan] exclude` is the project's standing exclusions and `--exclude`
 is this run's. A flag silently discarding the project's list would be a surprising way to
@@ -155,7 +156,7 @@ url        = "https://acme.example/settings/keys"   # optional
 # ─── evnx validate ───────────────────────────────────────────────────────────
 [validate]
 strict           = true
-validate_formats = true
+validate_formats = false          # URL, port and email checks; on by default
 ignore           = ["boolean_trap"] # issue types to suppress
 
 # ─── evnx sync ───────────────────────────────────────────────────────────────
@@ -174,6 +175,10 @@ keep = 3                       # previous backups to retain
 [cloud]
 vault = "my-app/production"    # written by `evnx cloud link` — see below
 file  = "deploy/.env"          # `evnx cloud link … --env` (v0.11.0+), from this file's folder
+
+# ─── evnx spec, init, add ────────────────────────────────────────────────────
+[spec]
+hints = false                  # no commented suggestions in [vars] (v0.16.1+)
 
 # ─── The variable contract ───────────────────────────────────────────────────
 [vars]
@@ -278,7 +283,7 @@ disable = ["Stripe Secret Key (test)"]
 ```
 
 Names are the ones that appear in scan output, matched case-insensitively; since v0.13.0 a
-rule's stable id (`stripe-test-secret-key`) works too. evnx ships 63 built-in rules
+rule's stable id (`stripe-test-secret-key`) works too. evnx ships 70 built-in rules
 (13 before 0.13.0): `AWS Access Key`, `AWS Temporary Access Key (STS)`, `GitHub Token`,
 `Stripe Secret Key (test)`, `Private Key`, `Credentials in a connection string` and the
 rest. `evnx scan --help` prints the full list, and `evnx scan rules list` shows each with
@@ -311,7 +316,7 @@ regex = "ACME-[A-Z0-9]{10}"
   security overrides and announces them on every run that loads a config:
 
   ```
-  config    .evnx.toml (scan.disable=1 built-in detector(s))
+  config    .evnx.toml (scan.disable=1 built-in detector)
   config    .evnx.toml (scan.builtins=false (no built-in rules))
   ```
 
@@ -331,17 +336,19 @@ off by name in `disable`, or filtered with `severity`.
 | Key | Type | Default | Effect |
 |---|---|---|---|
 | `strict` | bool | `false` | Also report variables present but not declared: absent from the example file, or from `[vars]` when the project has a contract |
-| `validate_formats` | bool | `false` | Check URL, port and email values parse |
+| `validate_formats` | bool | `true` | Check URL, port and email values by variable name, as warnings. On by default since 0.15.0; `false` does what `--no-formats` does |
 | `ignore` | list of strings | `[]` | Issue types to suppress. Added to by `--ignore` |
 | `fail_on` | `"error"` \| `"warning"` | `"error"` | **v0.10.8+** — what makes `validate` exit 1. `"warning"` fails on warnings too; `--exit-zero` still wins |
 
-Valid `ignore` entries, all twenty: `missing_variable`, `extra_variable`,
+Valid `ignore` entries, all twenty-three: `missing_variable`, `extra_variable`,
 `placeholder_value`, `boolean_trap`, `weak_secret`, `localhost_in_docker`, `duplicate_key`,
 `invalid_url`, `invalid_port`, `invalid_email`, `format_mismatch`, `unknown_spec_key`,
 `unknown_environment`, `env_not_ignored`, `env_tracked`, `reader_mismatch`,
-`lone_carriage_return`, `nul_byte`, `forward_reference` and `not_shell_name`
-(the last two are **v0.13.0+**). An unknown entry is an error that
-lists them.
+`lone_carriage_return`, `nul_byte`, `forward_reference`, `not_shell_name`,
+`partial_presence`, `public_secret` and `public_secret_name`. `public_secret_name`
+(**v0.16.1+**) is the warning for a secret-like name under a browser prefix such as
+`NEXT_PUBLIC_`; ignoring it leaves the `public_secret` error for a real-looking secret value
+in place. An unknown entry is an error that lists them.
 
 ### `[sync]`
 
@@ -376,6 +383,23 @@ You do not write these by hand. `evnx cloud link` writes them for you, preservin
 comments, key order, and any keys it does not recognise. The binding is found from any
 folder below the `.evnx.toml`, so it covers all of them.
 </Callout>
+
+### `[spec]`
+
+**v0.16.1+.**
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `hints` | bool | `true` | Whether `evnx spec init`, `evnx init` and `evnx add` write the commented [field suggestions](/guides/commands/spec#field-suggestions) under each `[vars.NAME]` they write. `spec init --no-hints` does the same for one run |
+
+evnx 0.16.0 does not know the section. It warns and goes on, so a team where some people
+still run 0.16.0 can commit it:
+
+```text
+! /…/.evnx.toml: unknown key `spec` (ignored)
+```
+
+`evnx config show` lists it as `spec.hints`, between `cloud.file` and `vars`.
 
 ### `[vars]`
 
@@ -499,12 +523,17 @@ $ evnx config show
     user      none
     policy    none
 
-  KEY                        VALUE                          SOURCE
-  defaults.env_name          staging                        .evnx.toml:2
-  defaults.example           unset                          default
-  scan.severity              high                           .evnx.toml:5
-  scan.confidence            low                            default
-  scan.exclude               fixtures/**                    .evnx.toml:6
+  KEY                        VALUE                     SOURCE
+  defaults.env_name          staging                   .evnx.toml:8
+  defaults.example           unset                     default
+  scan.severity              high                      .evnx.toml:2
+  scan.confidence            low                       default
+  scan.exclude               fixtures                  .evnx.toml:3
+  …
+  validate.validate_formats  true                      default
+  …
+  spec.hints                 false                     .evnx.toml:6
+  vars                       0                         default
   …
 ```
 
@@ -536,6 +565,17 @@ meant, and `evnx validate` counts it as an error (`unknown_spec_key`, exit `1`):
 
 The schema is **additive only**: keys are added, never repurposed or removed.
 
+For a CI gate that should stop on a typo instead, `evnx scan --strict` makes an unknown key
+an error (exit `2`); a misspelt `severty` would otherwise lower nothing and raise nothing:
+
+```text
+$ evnx scan --strict .
+Error: --strict: unknown key in the config
+  /home/you/my-repo/.evnx.toml: unknown key `scan.severty` — did you mean `severity`?
+
+No verdict: evnx did not run. This is not a clean result.
+```
+
 A file that is not valid TOML *is* an error. Quietly ignoring a config someone wrote on
 purpose would mean running with a policy they believe is in force.
 
@@ -562,8 +602,8 @@ severity = "high"
 exclude  = ["fixtures", "testdata"]
 
 [validate]
-strict           = true
-validate_formats = true
+strict  = true
+fail_on = "warning"
 ```
 
 Then the CI step is just:
@@ -575,7 +615,8 @@ evnx validate
 
 Reporting only high-severity findings is the usual choice for a gate that blocks a
 merge. Both exclusions match a whole path component, so they cover those directories at
-any depth.
+any depth. The URL, port and email checks run by default and report warnings, so `fail_on =
+"warning"` is what makes a bad URL or port fail the step.
 
 ### A monorepo with one strict package
 
@@ -603,8 +644,8 @@ repeat anything you still want.
 
 <Callout type="warning">
 **There is no `EVNX_<SECTION>_<KEY>` environment-variable mechanism.** The variables evnx
-reads are `EVNX_AUTO_FIX`, `EVNX_OUTPUT_JSON`, `EVNX_CONFIG_DIR`, `EVNX_PASSWORD`,
-`EVNX_MASTER_PASSWORD`, `EVNX_MASTER_PASSWORD_FILE`, `EVNX_KEY_BUNDLE`, `EVNX_KEY_BUNDLE_FILE`, `EVNX_SERVER`, `EVNX_TOKEN` and `EVNX_RULES_CATALOGUE` — plus, for `evnx platform`, `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID` — nothing else. Pass flags directly instead:
+reads are `EVNX_OUTPUT_JSON`, `EVNX_CONFIG_DIR`, `EVNX_PASSWORD`,
+`EVNX_MASTER_PASSWORD`, `EVNX_MASTER_PASSWORD_FILE`, `EVNX_KEY_BUNDLE`, `EVNX_KEY_BUNDLE_FILE`, `EVNX_SERVER`, `EVNX_TOKEN`, `EVNX_RULES_CATALOGUE`, `EVNX_POLICY` (the `evnx scan --policy` file) and `EVNX_MIN_VERSION` (`evnx cloud run --min-version`) — plus, for `evnx platform`, `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` and `VERCEL_ORG_ID` — nothing else. `EVNX_AUTO_FIX` is no longer read since 0.15.0: `doctor` warns about it and repairs nothing. Pass flags directly instead:
 
 ```bash
 evnx scan --severity high

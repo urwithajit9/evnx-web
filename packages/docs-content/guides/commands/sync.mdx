@@ -3,13 +3,13 @@ section: "commands"
 order: 3
 title: "evnx sync"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Reference for evnx sync: keep .env and .env.example in step by name, gate CI with --check, and generate placeholders a template can safely carry."
 difficulty: "beginner"
 timeToComplete: "5 minutes"
 tags: ["sync", "reference", "cli", "env", "security"]
-commands: ["add custom", "align", "diff", "init", "remove", "scan", "spec init", "sync"]
-evnxVersion: "0.15.0"
+commands: ["add custom", "align", "diff", "history", "init", "remove", "scan", "spec init", "sync"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -78,7 +78,7 @@ evnx sync [OPTIONS]
 | `--naming-policy <P>` | `warn` | `warn`, `error` or `ignore` for names that are not `UPPER_SNAKE_CASE`; defaults to `[sync] naming_policy` in `.evnx.toml` |
 | `--prune` | off | **v0.14.0+** — remove from the template the names no environment file has. A mode of its own: see [`--prune`](#--prune-remove-stale-names-from-the-template) |
 | `-v`, `--verbose` | off | More detail |
-| `-q`, `--quiet` | off | Print nothing on success; findings, warnings and errors still print |
+| `-q`, `--quiet` | off | Print nothing on success; findings, warnings and errors still print. **v0.16.1**: a successful write prints nothing (it printed the "Variables to Add" and "Missing Variables" boxes); under `--check` they still print, since there they are the finding |
 | `--no-color` | off | Plain output (as does `NO_COLOR`) |
 
 <Callout type="info">
@@ -128,11 +128,11 @@ clean run (an unknown flag, which the parser rejects before sync starts, prints 
 instead):
 
 ```text
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
-`--prune` (**v0.14.0+**) adds one more: `4` when you answer no to its question. Its other
-refusals are exit `2`; see [below](#--prune-remove-stale-names-from-the-template).
+`--prune` (**v0.14.0+**) adds one more: `4` when you answer no to its question, or when it
+needs a yes and there is no terminal and no `--yes`. Its other refusals are exit `2`; see [below](#--prune-remove-stale-names-from-the-template).
 
 Answering "No, skip" at a prompt is exit `0`: nothing went wrong, you chose to add
 nothing. A plain `evnx sync` with an empty `.env` beside a populated template warns and
@@ -210,7 +210,7 @@ evnx sync --check --direction forward
 
   evnx sync  .env ↔ .env.example  (forward)
 
-· .env not found: checking .env.example against the spec ([vars] in .evnx.toml)
+· .env not found: checking .env.example against the contract ([vars] in .evnx.toml)
 ✗ .env.example is missing 1 required variable(s):
   • DATABASE_URL
 
@@ -226,7 +226,7 @@ Error: nothing to compare: .env does not exist, and .evnx.toml declares no requi
 
 Create .env (`evnx sync --direction reverse`), declare the contract with `evnx spec init`, or — in a pre-commit hook, where a missing .env is expected — pass --skip-without-env.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 `--skip-without-env` turns that one case into an announced skip, exit `0`:
@@ -249,6 +249,8 @@ far more likely a truncated download or the wrong directory than a pair in step:
 ```text
 Error: .env has no variables, while .env.example has 1: evnx could not verify the pair.
   An empty .env beside a populated template is far more likely a mistake — a truncated file, the wrong directory, a failed secret fetch — than a pair in step.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ### Machine-readable output
@@ -262,7 +264,7 @@ evnx sync --check --format json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "in_sync": false,
   "direction": "forward",
   "env": ".env",
@@ -291,7 +293,7 @@ compared against:
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "in_sync": false,
   "direction": "forward",
   "env": ".env",
@@ -470,6 +472,39 @@ OPTIONAL_CONFIG=YOUR_VALUE_HERE
 NEW_SERVICE_URL=https://analytics.example.com
 ```
 
+**v0.16.1**: a name with a `# NAME=` placeholder in `.env` (what
+[`evnx align`](/guides/commands/align#keys-the-file-lacks) writes for a name the file lacks)
+is filled where it stands. Only the other names go under `# Added by evnx sync`, and the
+heading is left out when nothing is appended. With a template of `HOST`, `REDIS_URL` and
+`LOG_LEVEL`, and this `.env`:
+
+```text
+HOST=db
+# REDIS_URL=
+```
+
+`evnx sync --direction reverse --yes` leaves:
+
+```text
+HOST=db
+REDIS_URL=redis://localhost:6379
+
+# Added by evnx sync
+LOG_LEVEL=info
+```
+
+Reverse keeps a `.bak` of the `.env` it changes (**v0.16.1**), listed by
+[`evnx history`](/guides/commands/history), so [`evnx undo .env`](/guides/commands/undo)
+reverts only this change:
+
+```console
+$ evnx history
+  FILE  COMMAND  WHEN              COPY
+  .env  sync     2026-12-05 19:40  .env.bak
+
+  Put one back: evnx undo FILE   Delete the copies: evnx undo --clear
+```
+
 ### The contract is a source too
 
 When the project has a [contract](/guides/commands/spec), reverse adds the names
@@ -518,7 +553,7 @@ one-line comment above a removed name goes with it.
 - **A name declared in `.evnx.toml [vars]` is never pruned.** It is listed as `kept`, with
   the `evnx remove NAME --template --contract` that drops both.
 - `--dry-run` previews and writes nothing. `--yes` (`-y`) skips the question. With no
-  terminal and no `--yes`, `--prune` stops with exit `2`; answering no exits `4`.
+  terminal and no `--yes`, `--prune` stops with exit `4`, as answering no does.
 - Only the template is written, and **no `.bak` is kept for it**: the template is committed,
   so git holds its history, as with `remove --template`.
 - **Refused, with nothing changed (exit `2`):** there is no environment file, every
@@ -660,7 +695,10 @@ first; only the record was missing.
   ```
 
 - A new `.env` is created `0600`, a new `.env.example` `0644`. An existing file keeps
-  the mode you gave it.
+  the mode you gave it. **v0.16.1**: a file with no write bit is refused before anything
+  is written: `Error: .env is read-only, so nothing was changed` (exit `2`).
+- **v0.16.1**: a file with Windows line endings stays CRLF. The lines sync adds used to end
+  in LF, and `evnx align` then refused the file for mixed line endings.
 - Every write goes to a temporary file beside the target and is renamed into place, so
   an interrupted run leaves the old file intact.
 - A symlink is written through to its target, and the link stays:
@@ -672,8 +710,8 @@ first; only the record was missing.
 ## Backups: one `.bak` per file
 
 **v0.14.0+** — Every command that keeps the file it replaces as `<file>.bak` keeps exactly
-one: `platform pull`, `cloud pull`, `restore`, `diff --interactive`, `validate --fix` and
-`remove`. The copy is **replaced on each write**; it no longer becomes `.bak.2`, `.bak.3`
+one: `platform pull`, `cloud pull`, `restore`, `diff --interactive`, `validate --fix`,
+`remove`, `set` and `align`, and from **v0.16.1** `add` and `sync --direction reverse`. The copy is **replaced on each write**; it no longer becomes `.bak.2`, `.bak.3`
 and so on.
 
 ```text
@@ -691,7 +729,7 @@ and so on.
 - **The backup is the previous state, not the original.** Because it is replaced, a second
   edit in a row leaves a copy of the first edit's result.
 
-`sync` writes the template without a `.bak` of its own, and `--prune` keeps none: the template is committed.
+`sync` writes the template without a `.bak` of its own, and `--prune` keeps none: the template is committed. The `.env` that reverse changes does get one (**v0.16.1**).
 
 ---
 
@@ -723,7 +761,7 @@ and so on.
 …
 Error: .env not found - run 'evnx init' to get started
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Exit `2`. Run `evnx init`, put your `.env` in the directory, or, if a template exists,

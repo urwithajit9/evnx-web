@@ -3,13 +3,13 @@ title: "Scan your git history and block pushes"
 section: "use-cases"
 order: 8
 publishedAt: "2026-11-26"
-updatedAt: "2026-11-27"
+updatedAt: "2026-12-06"
 excerpt: "Find secrets that were committed and later removed with evnx scan --history, rerun it cheaply on each clone, and stop a push that carries a key with a pre-push hook."
 difficulty: intermediate
 timeToComplete: "15 minutes"
 tags: ["scan", "git", "history", "pre-push", "pre-commit", "security"]
 commands: ["scan", "scan hook install", "scan hook status", "scan hook uninstall"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - use-cases/prevent-secret-leaks
@@ -23,7 +23,7 @@ with `git log -p`. A scan of the files on disk does not see it.
 `evnx scan --history` scans what git history holds instead. A pre-push hook runs the
 same scan on the commits you are about to push, so a key that got past the commit
 stops before it reaches the remote. Every output below is from a real run of evnx
-0.16.0 in a throwaway repository. Keys are built at run time, so no real-looking key
+0.16.1 in a throwaway repository. Keys are built at run time, so no real-looking key
 is written into this page.
 
 ---
@@ -77,9 +77,15 @@ evnx scan --history
 
 Next steps:
   1. Revoke or rotate the keys above — assume they are compromised
-  2. Remove them from history: git filter-repo --path deploy.cfg --invert-paths
-  3. Force push, after coordinating with everyone who has a clone
+  2. Remove the keys from the history of deploy.cfg: git filter-repo --replace-text keys.txt, with one line per key in keys.txt: <the key>==>REMOVED
+  3. This repository has no remote, so no force push is needed
 ```
+
+The steps fit the file and the repository. `deploy.cfg` is a source file, so the key
+is replaced in every commit and the file is kept; an env file or a key file is removed
+from history whole. This throwaway repository has no remote, so there is nothing to
+force push; once the commits are on a remote, step 3 says to force push after
+coordinating with everyone who has a clone.
 
 `deploy.cfg@b49c134:2` is the file, the oldest commit that has this version of it, and
 the line. Each distinct file version is read once, whole, so a name rule sees its key
@@ -120,7 +126,7 @@ reads all of history and, when it is clean, records where it stopped in
 ```json
 {
   "schema_version": 1,
-  "rules_digest": "2cb54a5e9ad62258c3e19606c701b220794f25f19881686ec0e8a912cc98a30c",
+  "rules_digest": "62083df40bb0d67110229efc84e963fe668d25bd9eda95b5aa995bee1c635115",
   "settings": "11eb26ba2c9030b5b1768bb54fb98faf785427cd6c70d0e2556bbba306c11bba",
   "last_commit": "b58e7f076969d9239e321ae8dda119423a676d27",
   "scanned_at": "2026-11-26"
@@ -183,7 +189,7 @@ evnx scan --history --format json | jq '.effective_config.rules_digest'
 ```
 
 ```text
-"2cb54a5e9ad62258c3e19606c701b220794f25f19881686ec0e8a912cc98a30c"
+"62083df40bb0d67110229efc84e963fe668d25bd9eda95b5aa995bee1c635115"
 ```
 
 Adding a rule pack, or upgrading to an evnx with changed rules, changes the digest, so
@@ -276,8 +282,9 @@ string moves the other way, one level higher.
 The next steps depend on where the key is:
 
 - **In a commit** (a history scan, or a staged change to a file a commit already has):
-  rotate the key, remove the file from history with `git filter-repo`, and force push
-  after telling everyone who has a clone. These steps are given only for a value that
+  rotate the key, remove it from history with `git filter-repo` (`--replace-text` for a
+  source file, which keeps the file; the whole file for an env file or a key file), and,
+  when the repository has a remote, force push after telling everyone who has a clone. These steps are given only for a value that
   a format rule matched with high confidence. A finding flagged by its name or by
   entropy gets "Check `<file>`" and how to accept it instead, as above.
 - **In local commits only** (the pre-push hook, for commits no remote has yet): take
@@ -381,6 +388,16 @@ evnx scan hook status --pre-push
 installed: /home/you/app/.git/hooks/pre-push
 ```
 
+`evnx scan hook status` (the pre-commit hook) also names the pre-push hook when it is
+installed:
+
+```text
+not installed: /home/you/app/.git/hooks/pre-commit (run `evnx scan hook install`)
+also installed: /home/you/app/.git/hooks/pre-push (`evnx scan hook status --pre-push` for its details)
+```
+
+`git config hooks.evnx-scan false` turns off both hooks.
+
 `evnx scan hook uninstall --pre-push` removes evnx's block and nothing else:
 
 ```text
@@ -399,7 +416,7 @@ If your team uses pre-commit or prek, add the `evnx-scan-push` hook to
 ```yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.0
+    rev: v0.16.1
     hooks:
       - id: evnx-scan-installed   # pre-commit: the staged files
       - id: evnx-scan-push        # pre-push: the commits being pushed
@@ -415,7 +432,7 @@ pre-commit install --hook-type pre-push    # or: prek install --hook-type pre-pu
 
 ```text
 not installed: /home/you/app/.git/hooks/pre-push
-.pre-commit-config.yaml runs evnx-scan-push (rev v0.16.0), but no manager has installed the git hook: run `pre-commit install --hook-type pre-push` (or `prek install --hook-type pre-push`)
+.pre-commit-config.yaml runs evnx-scan-push (rev v0.16.1), but no manager has installed the git hook: run `pre-commit install --hook-type pre-push` (or `prek install --hook-type pre-push`)
 ```
 
 The `evnx-scan-push` hook scans from `PRE_COMMIT_FROM_REF` to `PRE_COMMIT_TO_REF`, the

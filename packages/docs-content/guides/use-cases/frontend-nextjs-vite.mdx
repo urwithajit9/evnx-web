@@ -3,13 +3,13 @@ title: "Frontend projects: Next.js and Vite with pnpm"
 section: use-cases
 order: 21
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-06"
 excerpt: "A full setup for React developers: pnpm, a per-project evnx, .env.local, the browser-prefix check, git hooks, CI and Vercel. What Next.js already does with env files, and what evnx adds."
 difficulty: beginner
 timeToComplete: "25 minutes"
 tags: ["nextjs", "vite", "react", "pnpm", "vercel", "frontend"]
-commands: ["add", "add custom", "convert", "doctor", "init", "migrate", "platform diff", "platform pull", "platform push", "run", "scan", "scan hook install", "set", "validate"]
-evnxVersion: "0.16.0"
+commands: ["add", "add custom", "convert", "doctor", "init", "migrate", "platform diff", "platform pull", "platform push", "run", "scan", "scan hook install", "scan hook status", "set", "undo", "validate"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -17,7 +17,7 @@ draft: false
 
 This guide is for React developers on Next.js or Vite. It sets up a project the way
 most teams do today (pnpm, a scaffold, a git hook runner, CI, Vercel) and puts evnx at
-each step. Every evnx output is from a real run of evnx 0.16.0; values are fake.
+each step. Every evnx output is from a real run of evnx 0.16.1; values are fake.
 
 Next.js and Vite already **load** env files. evnx does the parts they do not: keep the
 template honest, check values before the app starts, stop a secret reaching git or the
@@ -108,7 +108,7 @@ Every command now pairs `.env.local` with `.env.example`:
 
 ```console
 $ pnpm exec evnx validate
-  files     .env.local ↔ .env.example  (no .env.local.example, so the project template)
+  files     .env.local ↔ .env.example  (env from [defaults] env_name; no .env.local.example, so the project template)
 ```
 
 <Callout type="warning" title="evnx reads one file, not the Next.js stack">
@@ -177,36 +177,54 @@ blueprint from `evnx add --list` such as `t3_modern` or `supabase_fullstack`.
 ### Add and fill variables
 
 ```bash
-pnpm exec evnx add custom FEATURE_SEARCH=true
-pnpm exec evnx add service sentry
+pnpm exec evnx add custom FEATURE_SEARCH=true --yes
+pnpm exec evnx add service sentry --yes
 pnpm exec evnx set STRIPE_SECRET_KEY
 pnpm exec evnx set --fill
 ```
 
-`add custom` writes the template and `.env.local` together. `set` changes one value in
+`add custom` writes the template and `.env.local` together, and keeps the previous
+`.env.local` as `.env.local.bak` (`evnx undo` goes back to it). Without a terminal,
+`add` needs `--yes`. With `next` in `package.json`, `add service sentry` also adds the
+`NEXT_PUBLIC_` copy the browser SDK reads. `set` changes one value in
 place and asks for a secret without echo, so it never lands in shell history; `set
 --fill` asks for every value still empty or a placeholder.
 
 ### The browser-prefix check
 
-`validate` flags a secret under a prefix the bundler ships to the browser:
+`validate` flags a secret under a prefix the bundler ships to the browser. A value that
+looks like a real key there is an error; a name that looks like a secret
+(`*_SECRET`, `*_PASSWORD`, `*_TOKEN`, `*_KEY`, or one holding `PRIVATE`) is a warning
+whatever its value, since the real value will ship once someone sets it:
 
 ```console
 $ pnpm exec evnx validate
-  ✗  NEXT_PUBLIC_STRIPE_SECRET_KEY holds a secret under NEXT_PUBLIC_, which Next.js ships
-     in the browser bundle — anyone who loads the site can read it
-     →  Rotate the value where it is issued, and read it on the server under a name
-        without the public prefix
+  ✗  NEXT_PUBLIC_API_SECRET looks like a placeholder
+     ./.env.local
+
+  ✗  NEXT_PUBLIC_STRIPE_SECRET_KEY holds a secret under NEXT_PUBLIC_, which Next.js ships in the browser bundle — anyone who loads the site can read it
+     ./.env.local
+     →  Rotate the value where it is issued, and read it on the server under a name without the public prefix
+
+  !  NEXT_PUBLIC_API_SECRET is named like a secret under NEXT_PUBLIC_, which Next.js ships in the browser bundle — whatever value it gets, anyone who loads the site can read it
+     ./.env.local
+     →  Keep the secret on the server under a name without the public prefix; a value meant to be public is better named without SECRET, PASSWORD, PRIVATE, TOKEN or KEY
+
+  2 errors  ·  1 warning
 ```
 
-The same check knows Vite's `VITE_` and the `PUBLIC_` prefix of SvelteKit and Astro:
+The same check knows Vite's `VITE_`, `REACT_APP_`, `EXPO_PUBLIC_` and the `PUBLIC_`
+prefix of SvelteKit and Astro:
 
 ```console
   ✗  VITE_OPENAI_API_KEY holds a secret under VITE_, which Vite ships in the browser bundle — anyone who loads the site can read it
+  !  VITE_ADMIN_TOKEN is named like a secret under VITE_, which Vite ships in the browser bundle — whatever value it gets, anyone who loads the site can read it
 ```
 
-It fires for values that look like real keys. A short or obviously fake value is
-reported as a weak value instead, so fill real values before you rely on it.
+Publishable, public, anon and site keys (`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`) are left
+alone, and so are names ending in `_URL`, `_URI`, `_ENDPOINT`, `_MODE` or `_ENABLED`.
+The name warning has its own type, so `--ignore public_secret_name` turns it off and
+keeps the `public_secret` error for a real-looking value (**v0.16.1+**).
 
 ### Keep the template in step
 
@@ -263,10 +281,11 @@ Pick one.
 
 ```console
 $ evnx scan hook install
-✓ .git/hooks/pre-commit runs `evnx scan --staged` before every commit
+✓ /home/you/shop/.git/hooks/pre-commit runs `evnx scan --staged` before every commit
 ```
 
-`evnx scan hook install --pre-push` scans commits before they are pushed too. If evnx is
+`evnx scan hook install --pre-push` scans commits before they are pushed too, and
+`evnx scan hook status` shows both. If evnx is
 missing, the hook blocks the commit and says how to install it. Each developer runs it
 once per clone.
 
@@ -291,7 +310,7 @@ pnpm exec evnx scan --staged
 
 **pre-commit or prek**, if the repository also has Python tooling: see
 [Never commit a secret again](https://www.evnx.dev/blog/git-hooks-pre-commit-prek-evnx)
-and use `rev: v0.16.0`.
+and use `rev: v0.16.1`.
 
 Inside a git repository, `scan` fails only on files git would commit. A git-ignored
 `.env.local` is summarised, not failed.
@@ -325,7 +344,7 @@ on: [pull_request]
 jobs:
   env-checks:
     runs-on: ubuntu-latest
-    container: ghcr.io/urwithajit9/evnx:0.16.0
+    container: ghcr.io/urwithajit9/evnx:0.16.1
     steps:
       - uses: actions/checkout@v5
       - run: evnx scan --format github
@@ -373,7 +392,8 @@ evnx convert --env-name production --to railway
 evnx migrate --env-name production --to github --repo acme/shop
 ```
 
-`convert` writes a file; `migrate` talks to a provider.
+`convert` writes a file (the `railway` format is experimental and says so); `migrate`
+talks to a provider.
 
 ---
 

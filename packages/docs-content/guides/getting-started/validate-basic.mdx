@@ -3,13 +3,13 @@ title: "Validate your environment: A practical guide"
 section: guides
 order: 12
 publishedAt: "2026-03-09"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "Learn how, when, and why to use evnx validate to catch configuration issues before they reach production."
 difficulty: beginner
 timeToComplete: "15 minutes"
 tags: ["validate", "tutorial", "best-practices", "ci-cd", "evnx"]
 commands: ["init", "set", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - commands/validate
@@ -18,7 +18,8 @@ draft: false
 
 This guide walks through practical use cases for `evnx validate`, from local development
 to CI/CD pipelines. You'll learn how to catch misconfigurations early, fix what can be
-fixed automatically, and build validation into your workflow.
+fixed automatically, and build validation into your workflow. Every output below is from
+evnx 0.16.1.
 
 ---
 
@@ -203,6 +204,7 @@ $ evnx validate --fix
 
   evnx validate  Check environment configuration
 
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
 ✓ Saved fixes to ./.env — original kept at ./.env.bak
   undo: evnx undo .env
 
@@ -253,7 +255,7 @@ Error: ./.env does not exist
 
 Create it with `evnx init`, or point at another file with --env.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: a file evnx needed was not found. This is not a clean result.
 ```
 
 So write the file first, here from a repository secret holding the whole file, then
@@ -426,9 +428,7 @@ A misspelt type is an error (**v0.10.8+**), so a typo cannot silently suppress n
 
 ```console
 $ evnx validate --ignore localhost-in-docker
-Error: unknown issue type 'localhost-in-docker' — expected one of: missing_variable, extra_variable, placeholder_value, boolean_trap, weak_secret, localhost_in_docker, invalid_url, invalid_port, invalid_email, format_mismatch, duplicate_key, unknown_spec_key, unknown_environment, env_not_ignored, env_tracked, reader_mismatch, lone_carriage_return, nul_byte, forward_reference, not_shell_name
-
-No verdict: evnx did not finish. This is not a clean result.
+Error: unknown issue type 'localhost-in-docker' — expected one of: missing_variable, extra_variable, placeholder_value, boolean_trap, weak_secret, localhost_in_docker, invalid_url, invalid_port, invalid_email, format_mismatch, duplicate_key, unknown_spec_key, unknown_environment, env_not_ignored, env_tracked, reader_mismatch, lone_carriage_return, nul_byte, forward_reference, not_shell_name, partial_presence, public_secret, public_secret_name
 ```
 
 To make an ignore permanent for the project, put it in `.evnx.toml` as
@@ -470,6 +470,9 @@ API_KEY: API_KEY looks like a placeholder
   16 characters, and `SECRET_KEY`, `*_SECRET_KEY` and `NEXTAUTH_SECRET` at least 32
 - ✅ No secret made mostly of a weak word (`password`, `secret`, `1234`, `changeme`, …)
 - ✅ The env file is covered by `.gitignore` and not tracked by git (**v0.10.8+**)
+- ✅ No secret-like name (`*_SECRET`, `*_TOKEN`, `*_KEY`, …) under a browser prefix such as
+  `NEXT_PUBLIC_` or `VITE_`, whatever its value: the `public_secret_name` warning
+  (**v0.16.1+**). A real-looking secret value there is the `public_secret` error
 
 ---
 
@@ -494,15 +497,20 @@ Make it executable:
 chmod +x .git/hooks/pre-commit
 ```
 
-`-q` prints nothing when the file is clean. Since **v0.10.8** the hook also stops the one
+`-q` prints nothing when the file is clean. `evnx validate --skip-without-env`
+(**v0.16.1+**) does the job of the `[ -f .env ]` line: with no `.env` it says so and exits
+`0`. The `evnx-validate` hook for pre-commit and prek passes it for you. Keep it out of CI,
+where a check that never ran must not pass.
+
+Since **v0.10.8** the hook also stops the one
 commit that matters most, a `.env` that has been staged:
 
 ```console
 $ git add -f .env
 $ git commit -m "add env"
-  ✗  .env is tracked by git: its values are in the repository history
+  ✗  ./.env is tracked by git: its values are in the repository history
      ./.env
-     →  git rm --cached .env, commit, then rotate every secret it held (`evnx scan .` lists them)
+     →  git rm --cached ./.env, commit, then rotate every secret it held (`evnx scan .` lists them)
 
   1 error
 Validation failed: 1 error

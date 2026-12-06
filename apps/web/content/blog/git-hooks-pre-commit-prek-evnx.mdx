@@ -1,7 +1,7 @@
 ---
 title: "Never Commit a Secret Again: Git Hooks, pre-commit, prek, and evnx"
 publishedAt: "2026-03-19"
-updatedAt: "2026-10-25"
+updatedAt: "2026-12-05"
 excerpt: "A complete guide to automating code quality at commit time — from raw git hooks to pre-commit and prek frameworks, popular community hooks, and using evnx to protect your .env files automatically."
 coverImage: "/images/blog/git-hooks-evnx.png"
 author: "ajit"
@@ -343,6 +343,12 @@ repos:
 
 ## evnx: Protecting Your .env Files Automatically
 
+<Callout type="info" title="Updated for evnx 0.16.1">
+This section was checked against evnx 0.16.1 on 2026-12-05: the `rev:` pins, the hook
+list (eleven hooks, with the new `evnx-align`), what `evnx-validate` and `evnx-scan-push`
+run, and the example output, which now comes from real runs.
+</Callout>
+
 <Callout type="danger">
   **`.env` files are the most common vector for credential leaks.** AWS Access Keys, Stripe live keys, database passwords, OpenAI API keys — they all end up in `.env` files, and `.env` files end up in commits. evnx prevents this at the source.
 </Callout>
@@ -434,10 +440,10 @@ Add this to your `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.10.18
+    rev: v0.16.1
     hooks:
       - id: evnx-scan       # blocks commit if secrets found
-      - id: evnx-validate   # blocks commit if .env misconfigured
+      - id: evnx-doctor     # blocks commit if an env file could be committed
 ```
   </Tab>
   <Tab label="Full protection">
@@ -446,13 +452,14 @@ default_install_hook_types: [pre-commit, pre-push]
 
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.10.18
+    rev: v0.16.1
     hooks:
       - id: evnx-scan        # blocks: secrets (AWS, Stripe, OpenAI, etc.)
       - id: evnx-validate    # blocks: placeholders, weak secrets, misconfigs
       - id: evnx-diff        # blocks: .env lacks a key .env.example declares
+      - id: evnx-align       # blocks: .env out of the template's order (0.16.1)
       - id: evnx-doctor      # blocks: env files git would commit; warnings pass
-      - id: evnx-scan-push   # pre-push: SARIF format scan before remote
+      - id: evnx-scan-push   # pre-push: scans the commits being pushed
 ```
   </Tab>
   <Tab label="prek (same config)">
@@ -462,7 +469,7 @@ default_install_hook_types: [pre-commit, pre-push]
 
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.10.18
+    rev: v0.16.1
     hooks:
       - id: evnx-scan
       - id: evnx-validate
@@ -482,27 +489,32 @@ pre-commit install && pre-commit install --hook-type pre-push
 prek install
 ```
 
-### The Five evnx Hooks — What Each One Catches
+### The evnx Hooks — What Each One Catches
+
+evnx 0.16.1 ships eleven hooks. The ones in the configs above:
 
 <OptionTable>
   <Option flag="evnx-scan" type="pre-commit" default="staged paths">
-    Secret detection using pattern matching and entropy analysis. Catches AWS
-    Access Keys (`AKIA…`), Stripe live keys (`sk_live_…`), GitHub PATs, OpenAI
-    keys, Anthropic keys, RSA/EC/OpenSSH private keys, and high-entropy strings.
-    Commit is **blocked** on any finding. Runs `evnx scan` on the staged paths
-    pre-commit passes it (no `files:` filter, so a key pasted into source is found
-    too). Add `args: [--severity, high]` to narrow it; since 0.13 `--severity` means risk.
+    Secret detection using provider key formats, variable names and entropy.
+    Catches AWS Access Keys (`AKIA…`), Stripe live keys (`sk_live_…`), GitHub
+    tokens, OpenAI and Anthropic keys, private keys, and more. Runs `evnx scan` on
+    the staged paths pre-commit passes it (no `files:` filter, so a key pasted into
+    source is found too). The commit is **blocked** on any finding. Add
+    `args: [--severity, high]` to narrow it; since 0.13 `--severity` means risk.
   </Option>
   <Option flag="evnx-scan-installed" type="pre-commit" default="staged paths">
     The same scan using the `evnx` already on PATH (`language: system`): no Rust
     toolchain and no first-run build. A missing `evnx` fails the hook; it never
     passes unchecked. Use `evnx-scan` instead to pin a version with `rev:`.
   </Option>
-  <Option flag="evnx-validate" type="pre-commit" default="*.env*">
-    Validates `.env` files for placeholder values (`YOUR_KEY_HERE`, `CHANGE_ME`),
-    the boolean string trap (`DEBUG="False"` is truthy!), weak `SECRET_KEY`
-    values, `localhost` in non-dev environments, and missing required variables.
-    Commit is **blocked** in strict mode.
+  <Option flag="evnx-validate" type="pre-commit" default=".env and .env.*">
+    Runs `evnx validate --strict --skip-without-env` when a file named `.env` or
+    `.env.<something>` is staged. It reports missing variables, placeholder
+    values (`CHANGE_ME`, `YOUR_KEY_HERE`), weak secrets and the boolean string
+    trap (`DEBUG=False`). An **error blocks** the commit. `--strict` adds a
+    warning for each variable that is set but not declared; warnings do not
+    block. Since 0.16.1 a fresh clone with only `.env.example` is skipped: the
+    filter matches the template too, and the commit used to fail with exit 2.
   </Option>
   <Option flag="evnx-diff" type="pre-commit" default="block">
     Runs `evnx diff --fail-on missing --skip-without-env`. The commit is
@@ -510,84 +522,119 @@ prek install
     `.env` do not block. A clone with no `.env` is skipped. (Before 0.10.13 it
     blocked on any difference; it never only warned.)
   </Option>
+  <Option flag="evnx-align" type="pre-commit" default=".env files">
+    New in 0.16.1. Runs `evnx align --check --skip-without-env`: the commit is
+    **blocked** when `.env` is not in the template's sections and key order. It
+    writes nothing; run `evnx align` to fix the file. A clone with no `.env` is
+    skipped.
+  </Option>
   <Option flag="evnx-doctor" type="pre-commit" default="block">
     Runs `evnx doctor --skip-without-env`: env files git would commit or already
     tracks, invalid dotenv, permissions others can read, and a template that is
     not tracked. Errors **block**, warnings do not, and a clone with no `.env` is
     skipped.
   </Option>
-  <Option flag="evnx-scan-push" type="pre-push" default="staged paths">
-    Same secret detection as `evnx-scan` but runs at push time with SARIF output
-    format. Integrates with GitHub Security tab if you redirect output in CI.
-    Push is **blocked** on any finding.
+  <Option flag="evnx-scan-push" type="pre-push" default="pushed commits">
+    Runs `evnx scan --history` on the commits being pushed (from
+    `PRE_COMMIT_FROM_REF` to `PRE_COMMIT_TO_REF`), so a key that was added in one
+    commit and deleted in the next is still found. The push is **blocked** on any
+    finding. Until 0.15 it scanned the files on disk with SARIF output.
   </Option>
 </OptionTable>
 
-### Live Demo: What Each Scenario Looks Like
+The others are `evnx-sync` (`evnx sync --check`: the template declares every name
+`.env` has), `evnx-sync-fix` (writes the template), and `evnx-spec-check`
+(`evnx spec check`: the `[vars]` contract and `.env.example` agree). Each command's
+guide has its hook: see [evnx validate](/guides/commands/validate#as-a-pre-commit-hook)
+and [evnx align](/guides/commands/align#as-a-pre-commit-hook).
 
-<Step number={1} title="Clean commit — everything passes">
+### What Each Scenario Looks Like
+
+pre-commit prints one line per hook (`Passed` or `Failed`, with the hook id and exit
+code), then what the hook printed. These are the evnx parts, from evnx 0.16.1.
+
+<Step number={1} title="Clean commit — the scan passes">
 <TerminalOutput>
 ```
-$ git commit -m "feat: add payment service"
+$ evnx scan app.py
 
-evnx — Secret Scanner.......................................Passed   [0.08s]
-evnx — .env Validator.......................................Passed   [0.06s]
-evnx — .env Drift Check.....................................Passed   [0.04s]
-[main a1b2c3] feat: add payment service
- 2 files changed, 47 insertions(+)
+  evnx scan  Checking for exposed secrets
+
+  scanning app.py
+
+  ✓  No secrets detected
+
+  1 file scanned
 ```
 </TerminalOutput>
 </Step>
 
-<Step number={2} title="Blocked — Stripe live key detected">
+<Step number={2} title="Blocked — Stripe live key staged">
 <TerminalOutput>
 ```
-$ git add .env && git commit -m "add stripe"
+$ evnx scan payments.env
 
-evnx — Secret Scanner.......................................Failed
-- hook id: evnx-scan
-- exit code: 1
+  evnx scan  Checking for exposed secrets
 
-  Scanning for secrets...
+  scanning payments.env
 
-  CRITICAL  .env:7  Stripe Live Secret Key
-            Value:  sk_live_4xTruePro***
+  ✗  Stripe Secret Key (LIVE)                    critical
+     payments.env:2 (STRIPE_SECRET_KEY)  sk_live_…z2
+     !  matches a live key format, not a placeholder
+     →  revoke at https://dashboard.stripe.com/apikeys
 
-  1 secret(s) found. Commit blocked.
+  1 finding  ·  1 critical
+
+
+Next steps:
+  1. Unstage payments.env: git restore --staged payments.env (git rm --cached payments.env before the first commit). No commit holds it, so there is no history to rewrite
+  2. Keep payments.env out of commits: values belong there, so make sure .gitignore covers it
+  3. If a key was shared another way (copied, sent, pushed from another clone), rotate it
 ```
 </TerminalOutput>
+Exit code `1`, so the commit is blocked.
 </Step>
 
 <Step number={3} title="Blocked — placeholder values in .env">
 <TerminalOutput>
 ```
-$ git commit -m "initial config"
+$ evnx validate --strict --skip-without-env
 
-evnx — Secret Scanner.......................................Passed
-evnx — .env Validator.......................................Failed
-- hook id: evnx-validate
-- exit code: 1
+  evnx validate  Check environment configuration
 
-  ERROR  DB_PASSWORD  = "CHANGE_ME"     placeholder value detected
-  ERROR  SECRET_KEY   = "dev"           weak secret (3 chars, min: 32)
-  WARN   DATABASE_URL  contains localhost
+  !  Extra variable not in .env.example: EXTRA
+     ./.env
+     →  Add EXTRA to .env.example or remove from ./.env
 
-  2 error(s), 1 warning(s). Commit blocked (strict mode).
+  ✗  DB_PASSWORD looks like a placeholder
+     ./.env
+     ·  fixable with --fix
+
+  ✗  SECRET_KEY looks like a placeholder
+     ./.env
+     →  Run: openssl rand -hex 32
+     ·  fixable with --fix
+
+  2 errors  ·  1 warning
+…
+Validation failed: 2 errors
 ```
 </TerminalOutput>
+The two errors block the commit; the warning alone would not.
 </Step>
 
-<Step number={4} title="Push — SARIF scan before remote">
+<Step number={4} title="Push — the commits being pushed are scanned">
 <TerminalOutput>
 ```
-$ git push origin main
+$ evnx scan --history origin/main..HEAD
 
-evnx — Secret Scan (pre-push)..............................Passed
-  SARIF report: 0 findings across 14 files.
-  Push allowed.
+  evnx scan  Checking history: origin/main..HEAD
 
-To github.com:yourorg/yourrepo.git
-   a1b2c3..d4e5f6  main -> main
+  scanning b.py
+
+  ✓  No secrets detected
+
+  1 file scanned
 ```
 </TerminalOutput>
 </Step>
@@ -599,20 +646,21 @@ You can tune evnx behavior per-project without touching the hook args:
 ```toml
 # .evnx.toml — commit this file
 [defaults]
-env_file = ".env"
-example_file = ".env.example"
+example = ".env.example"
 
 [validate]
-strict = true          # treat warnings as errors
+strict  = true         # also report variables that are set but not declared
+fail_on = "warning"    # and let warnings fail the hook too
 
 [scan]
 ignore_placeholders = true
-exclude_patterns = [
-  "*.example",
-  "*.sample",
-  ".env.test"          # exclude test fixtures from scanning
-]
+exclude = ["fixtures"] # paths this project never scans
 ```
+
+`evnx config show` lists every setting in force and where it came from, and warns about a
+key it does not know. (An earlier version of this post used `env_file`,
+`example_file` and `exclude_patterns`, which evnx ignores. The `.env.example` family is
+never scanned anyway.)
 
 ### Emergency Escape Hatch
 
@@ -982,7 +1030,7 @@ repos:
 
   # .env protection (evnx)
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.10.18
+    rev: v0.16.1
     hooks:
       - id: evnx-scan
       - id: evnx-validate
@@ -1024,7 +1072,7 @@ repos:
 
   # .env protection (evnx)
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.10.18
+    rev: v0.16.1
     hooks:
       - id: evnx-scan
       - id: evnx-validate
@@ -1067,7 +1115,7 @@ repos:
 
   # .env protection (evnx)
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.10.18
+    rev: v0.16.1
     hooks:
       - id: evnx-scan
       - id: evnx-validate

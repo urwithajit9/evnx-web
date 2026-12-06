@@ -340,7 +340,7 @@ function CurlPanel() {
       </p>
       <CmdLine
         label="Pin a version"
-        code="curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.15.0 bash"
+        code={`curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=${EVNX_VERSION} bash`}
       />
       <InfoBox variant="success">
         Recommended for most macOS and Linux users. No Rust toolchain or language runtime

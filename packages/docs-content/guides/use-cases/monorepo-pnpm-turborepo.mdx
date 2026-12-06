@@ -3,13 +3,13 @@ title: "Monorepos: pnpm workspaces and Turborepo"
 section: use-cases
 order: 25
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-06"
 excerpt: "One repository, several apps, each with its own env file. How evnx finds files and config in a pnpm workspace, how to run it per package or from the root, and what Turborepo does to environment variables."
 difficulty: intermediate
 timeToComplete: "30 minutes"
 tags: ["monorepo", "pnpm", "turborepo", "nextjs", "hono", "workspaces"]
 commands: ["config show", "doctor", "init", "run", "scan", "scan hook install", "set", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -17,7 +17,7 @@ draft: false
 
 This guide is for a repository with more than one app: a Next.js web app, a Hono API
 and a shared UI package, tied together by pnpm workspaces and built with Turborepo.
-Every evnx output below is from a real run of evnx 0.16.0 on a scratch repository with
+Every evnx output below is from a real run of evnx 0.16.1 on a scratch repository with
 that layout. Values are fake.
 
 The short version: **evnx works on the current folder.** It does not know about
@@ -92,6 +92,7 @@ the package's `.evnx.toml` but then looks for `./.env.example` in `src` and stop
 $ cd apps/api/src && evnx validate
   config    ../.evnx.toml
 Error: ./.env.example does not exist
+…
 No verdict: a file evnx needed was not found. This is not a clean result.
 ```
 
@@ -128,18 +129,19 @@ Error: there is no terminal to show the menu on.
 … (exit 4)
 ```
 
-Write the files for each package:
+Write the files for each package. With a root `.evnx.toml` already in place, add
+`--here` so each package gets its own contract (see the table below):
 
 ```bash
-cd apps/web && evnx init --detect --yes
-cd ../api   && evnx init --detect --yes
+cd apps/web && evnx init --detect --yes --here
+cd ../api   && evnx init --detect --yes --here
 ```
 
 You get `.env.example`, a private `.env` and `.evnx.toml` in each package. From the
 repository root you can do the same with `-C`:
 
 ```bash
-evnx init -C apps/api --detect --yes
+evnx init -C apps/api --detect --yes --here
 ```
 
 ### Where `init` records the contract
@@ -153,8 +155,10 @@ exists:
 | A `.evnx.toml` at the repository root | The package's names are **added to the root file**, and no file is created in the package |
 | `--here` | A `.evnx.toml` in the package, even if the root has one |
 
-I saw the second case: with a root `.evnx.toml` holding only `[scan]`, running `init`
-in a new `apps/worker` added `[vars.NODE_ENV]` and `[vars.PORT]` to the root file. Two
+I saw the second case: with a root `.evnx.toml` holding only `[scan]`, running
+`init --yes` and then `add custom NODE_ENV=production PORT=3000 --yes` in a new
+`apps/worker` added `[vars]`, `[vars.NODE_ENV]` and `[vars.PORT]` to the root file
+(`✓ added 2 variable(s) to [vars] in ../../.evnx.toml`). Two
 apps that share a name would share one `[vars]` entry. If each app needs its own
 contract, use `--here`:
 
@@ -196,12 +200,20 @@ evnx run --env apps/api/.env -- node apps/api/src/index.js
 ```
 
 `-C` behaves like `cd`: `set -C apps/api` used `apps/api/.evnx.toml`, so a
-`[defaults] env_name` set there applied. With `--env`, validate reports paths from the
+`[defaults] env_name` set there applied. It keeps a backup next to the file:
+
+```console
+$ evnx set -C apps/api PORT=4000 --yes
+  config    .evnx.toml
+✓ ./apps/api/.env: PORT  3000 → 4000
+  backup ./apps/api/.env.bak   undo: evnx undo apps/api/.env
+``` With `--env`, validate reports paths from the
 root:
 
 ```console
 $ evnx validate --env apps/web/.env --example apps/web/.env.example
   files     apps/web/.env ↔ apps/web/.env.example  (--env; template from --example)
+…
   ✗  STRIPE_SECRET_KEY looks like a placeholder
      ./apps/web/.env
      →  Get from Stripe Dashboard
@@ -239,7 +251,6 @@ Validation failed: 6 errors
   3 errors
 Validation failed: 3 errors
  ERR_PNPM_RECURSIVE_FAIL
-Summary: 2 fails, 1 passes
 ```
 
 The package that passes (`apps/worker`) prints nothing with `-q`. The output of each
@@ -266,11 +277,12 @@ node_modules
 Git applies a root `.gitignore` to every folder below it:
 
 ```console
-$ git check-ignore -v apps/api/.env apps/web/.env.example
-.gitignore:1:.env*	apps/api/.env
+$ git check-ignore apps/api/.env apps/web/.env.example
+apps/api/.env
 ```
 
-`apps/web/.env.example` is not listed, so git tracks it. `evnx doctor` run in
+`apps/web/.env.example` is not listed, so git tracks it (`-v` would show it too, with
+the `!.env*.example` line that un-ignores it). `evnx doctor` run in
 `apps/api` with only the root file passes its git-ignore and permission checks.
 
 <Callout type="info" title="init writes the package .gitignore anyway">
@@ -288,14 +300,21 @@ covers every package in one run:
 
 ```console
 $ evnx scan
-  scanning ./.evnx.toml, ./apps/api/.evnx.toml, … and 15 other files · git-ignored (summarised only): ./apps/api/.env, ./apps/web/.env, …
+  config    .evnx.toml (scan.severity=high)
+
+  evnx scan  Checking for exposed secrets
+
+  · evnx's own files in .evnx/ are not scanned (name one to scan it)
+  scanning ./.evnx.toml, ./.gitignore, ./apps/api/.evnx.toml and 15 other files · git-ignored (summarised only): ./apps/api/.env, ./apps/api/.env.bak, ./apps/web/.env and 3 other files
 
   ✗  Stripe Secret Key (LIVE)                    critical
-     ./packages/ui/src/oops.ts:1  sk_live_…ae
+     ./packages/ui/src/oops.ts:1  sk_live_…51
+     !  matches a live key format, not a placeholder
      →  revoke at https://dashboard.stripe.com/apikeys
 
   1 finding  ·  1 critical
-  ·  git ignores ./apps/api/.env — 1 finding there is not counted, because it is not committed
+  ·  git ignores ./apps/api/.env — 1 finding there is not counted, because it is not committed (--include-ignored lists it)
+  ·  severity floor high
 ```
 
 The planted key in `packages/ui` is found, and the filled-in `.env` in `apps/api` is
@@ -319,6 +338,24 @@ evnx scan --staged              # what the hook runs
 
 I ran `scan hook install` from inside `apps/api`; it wrote the hook to the root
 `.git/hooks/pre-commit`, which is the only place git has one.
+
+A scan baseline follows the same config lookup (**v0.16.1+**). After
+`evnx scan --update-baseline` at the root, a scan from `packages/ui`, which reads the
+root `.evnx.toml`, uses the root's `.evnx/baseline.json`:
+
+```console
+$ cd packages/ui && evnx scan
+  config    ../../.evnx.toml (scan.severity=high)
+…
+  ✓  No new secrets
+…
+  ·  baseline ../../.evnx/baseline.json accepts 1 finding
+```
+
+Baseline entries name files from the project root, however the path was typed. A
+package with its own `.evnx.toml` (`apps/web`, `apps/api`) is a project of its own and
+does not read the root baseline, so run the gate from the root. With no `.evnx.toml`
+at all, the baseline and `.evnx/rules` are found at the top of the git repository.
 
 ---
 
@@ -478,7 +515,7 @@ on: [pull_request]
 jobs:
   env-checks:
     runs-on: ubuntu-latest
-    container: ghcr.io/urwithajit9/evnx:0.16.0
+    container: ghcr.io/urwithajit9/evnx:0.16.1
     steps:
       - uses: actions/checkout@v5
       - run: evnx scan --format github

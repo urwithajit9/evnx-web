@@ -3,13 +3,13 @@ section: "use-cases"
 order: 1
 title: "Migrate to GitHub Actions Secrets"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Upload secrets from your .env file directly into GitHub Actions repository secrets using evnx migrate."
 difficulty: "beginner"
 timeToComplete: "10 minutes"
 tags: ["migrate", "github-actions", "ci-cd", "secrets"]
 commands: ["backup", "migrate", "scan", "validate"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - reference/concepts-migrate-intro
@@ -107,6 +107,9 @@ evnx migrate \
 ```
 
 ```text
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
+
+
 ✓ Loaded 14 secrets from .env
 
 · Migrating to GitHub Actions Secrets…
@@ -236,9 +239,11 @@ evnx migrate --to github --repo owner/repo --overwrite
 Error: 2 already exist in owner/repo: DATABASE_URL, REDIS_URL.
 
 --yes does not replace secrets. Add --overwrite to replace them or --skip-existing to leave them. Nothing was uploaded.
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
 ```
 
-That run exits with code 2.
+That run exits with code 2. (Before 0.16.1 it ended with "No verdict".)
 
 ---
 
@@ -252,7 +257,11 @@ Error: there is no terminal to confirm with.
 
 Add --yes to upload without asking:
   evnx migrate --to github --repo owner/repo --yes
+
+No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
 ```
+
+That run exits with code 4.
 
 Pass `--yes`, choose `--skip-existing` or `--overwrite`, and give evnx the token through `GITHUB_TOKEN`:
 
@@ -265,7 +274,7 @@ Pass `--yes`, choose `--skip-existing` or `--overwrite`, and give evnx the token
 
 The token a workflow gets automatically (`secrets.GITHUB_TOKEN`) cannot manage repository secrets. Store a personal access token with the Secrets permission as a secret of its own, and map it to `GITHUB_TOKEN` as above.
 
-**Exit codes:** `0` everything uploaded or skipped; `1` at least one upload failed; `2` evnx could not run (a missing flag or token, no `--yes` without a terminal, an undecided existing secret, a name collision, a filter that left nothing). A failed upload is listed in the summary:
+**Exit codes:** `0` everything uploaded or skipped; `1` at least one upload failed; `2` evnx could not run or stopped before changing anything (a missing flag or token, an undecided existing secret, a name collision, a reserved name, a filter that left nothing); `4` a confirmation was needed and there was no terminal and no `--yes`. A failed upload is listed in the summary:
 
 ```text
 Summary:
@@ -326,6 +335,8 @@ Error: GitHub would refuse this secret:
   GITHUB_DEPLOY_KEY: names starting with GITHUB_ are reserved
 
 Rename them in the .env, add a prefix with --add-prefix, or leave them out with --exclude. Nothing was uploaded.
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
 ```
 
 ---

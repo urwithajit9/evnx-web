@@ -762,7 +762,8 @@ evnx scan
 evnx diff --env-name production
 
 # Convert to GitHub Actions secrets format
-evnx convert --to github-actions
+# (Updated for evnx 0.16.1: this said --to github-actions, renamed in 0.15.0)
+evnx convert --to github
 
 # Convert to Kubernetes secret manifest
 evnx convert --to kubernetes
@@ -822,7 +823,7 @@ Here's how the tools described in this post map to each phase of the development
 
 **Pre-commit:** `evnx scan` (detect secrets before they're committed) + `evnx validate` (verify all required variables are present)
 
-**CI/CD setup:** `evnx convert --to github-actions` (convert .env.example to CI secrets format)
+**CI/CD setup:** `evnx convert --to github` (convert .env.example to CI secrets format; `--to github-actions` before 0.15.0)
 
 **PR review:** `evnx diff --env .env.example --example .env.example.new` (review new variables being added)
 

@@ -1,0 +1,186 @@
+---
+title: "evnx 0.16.1: Fixes From a Review of Every Command"
+publishedAt: "2026-12-06"
+excerpt: "A patch release that makes 0.16 steadier: fixes from a review of every command, evnx-crypto 0.3, and small opt-in additions for pre-commit hooks and the variable contract. No default changed, so 0.16.x scripts and CI keep working."
+author: "ajit"
+category: "release"
+tags: ["release", "cli", "pre-commit", "validate", "align", "scan", "spec", "evnx"]
+featured: false
+draft: false
+relatedSlugs:
+  - "evnx-0-16-0-history-encoded-values-offboarding"
+  - "git-hooks-pre-commit-prek-evnx"
+---
+
+evnx 0.16.1 is a patch release that makes 0.16 steadier. It has three parts:
+
+- **Fixes from a review of every command.** Most are small: a help text that did not match
+  the command, a message that named the wrong next step, an exit code that differed from
+  the one documented. A few change what a command writes (env-file writes, scan baselines
+  and fingerprints, `run` and signals), and they are listed below.
+- **evnx-crypto 0.3** for evnx cloud, with the fixed curve25519-dalek.
+- **Small opt-in additions:** `--skip-without-env` on `validate` and `align`, the
+  `evnx-align` pre-commit hook, and `[spec] hints`.
+
+## Why it is a patch
+
+No flag was renamed or removed, no default changed, and no JSON key changed meaning, so
+0.16.x scripts and CI keep working. The new flags do nothing unless you pass them. The JSON documents gained optional keys (`suggested` in `spec check`,
+`long_aliases` in `commands --json`), and an added optional key keeps `schema_version` as it
+is. That rule is now written down in the evnx repository's `docs/STABILITY.md`.
+
+A few things can still show up in a script or a gate, so read them before you move the pin:
+
+- `evnx validate` has a new **warning**, `public_secret_name`, for a secret-like name under
+  a browser prefix such as `NEXT_PUBLIC_`. A gate with `--fail-on warning` can fail on it.
+  `--ignore public_secret_name` turns it off.
+- `evnx spec init`, `evnx init` and `evnx add` write **commented suggestions** under each
+  `[vars.NAME]` in `.evnx.toml`. Comments change nothing evnx reads. `[spec] hints = false`
+  or `spec init --no-hints` turns them off.
+- A few exit codes now match what the help always said: `evnx platform` with no Vercel
+  token exits `10` (it exited `2`), `evnx scan --staged` with a path that does not exist
+  exits `2` (it exited `0`), and `evnx align`, `evnx validate --fix` and `evnx sync` refuse a
+  read-only env file with exit `2`, as `set`, `remove` and `add` already did.
+
+## Pre-commit hooks in a fresh clone
+
+A fresh clone has `.env.example` and no `.env`. The `evnx-validate` hook's file filter also
+matches the template, so committing it ran `evnx validate --strict` with no `.env`, and that
+is exit `2`: every new contributor's first commit was blocked. The hook now passes
+`--skip-without-env`:
+
+```console
+$ evnx validate --skip-without-env
+· ./.env does not exist — nothing to check, skipped
+```
+
+`align` has the same flag, and there is a new hook, `evnx-align`, which fails a commit when
+`.env` is out of the template's order:
+
+```yaml
+repos:
+  - repo: https://github.com/urwithajit9/evnx
+    rev: v0.16.1
+    hooks:
+      - id: evnx-validate
+      - id: evnx-align
+```
+
+`--skip-without-env` is for hooks. In CI a check that never ran must not pass, so keep it
+out of pipelines. With `--format json` a skip now prints `{"run": …, "skipped": true}`
+instead of nothing. A project made by `evnx init` passes `evnx-align` from the start: the
+`.env` it writes now carries the template's comment lines.
+
+## Placeholders are filled where they stand
+
+`evnx align` writes `# REDIS_URL=` for a name the file lacks. `evnx set`, `evnx sync
+--direction reverse`, `evnx add` and `evnx validate --fix` now fill that line in place,
+instead of adding the name at the end, so the file stays aligned:
+
+```console
+$ evnx set REDIS_URL=redis://localhost:6379
+✓ ./.env: REDIS_URL  added: redis://localhost:6379
+  backup ./.env.bak   undo: evnx undo .env
+$ evnx align --check
+./.env  already aligned
+```
+
+`add` and `sync` now keep a `.bak` of the `.env` they change, as `set` does, so `evnx undo`
+reverts only the last change. A read-only env file is refused by every command that edits
+it.
+
+`align` itself lists only the keys that really move, and it refuses a move that would put a
+key below a `${KEY}` reference to it.
+
+## A secret-like name under a public prefix
+
+`NEXT_PUBLIC_API_SECRET=dev-only-value-1` used to pass `validate`, because the value did
+not look like a real secret. The variable still ships to the browser once the real value is
+set:
+
+```console
+$ evnx validate
+
+  evnx validate  Check environment configuration
+
+  !  NEXT_PUBLIC_API_SECRET is named like a secret under NEXT_PUBLIC_, which Next.js ships in the browser bundle — whatever value it gets, anyone who loads the site can read it
+     ./.env
+     →  Keep the secret on the server under a name without the public prefix; a value meant to be public is better named without SECRET, PASSWORD, PRIVATE, TOKEN or KEY
+
+  1 warning
+  Docs: https://docs.evnx.dev/cli/commands/validate
+```
+
+The warning alone leaves the exit code at `0`.
+Publishable, public, anon and site keys are left alone, and so are names ending in `_URL`,
+`_URI`, `_ENDPOINT`, `_MODE` or `_ENABLED`. An empty optional variable (`OPT=` with
+`required = false`) no longer counts as a placeholder.
+
+## Field suggestions in the contract
+
+`evnx spec init` lists, under each variable, the fields the table does not set, commented
+out:
+
+```toml
+[vars.DATABASE_URL]
+required = true
+format = "url"
+secret = true
+# description = "Primary Postgres connection string"  # from the comment above it in .env.example
+# environments = ["production"]            # leave out: every environment
+```
+
+Uncomment a line to make it so. `spec check` adds one line when a suggestion with a value
+is still commented out, and its exit code does not change. See
+[field suggestions](/guides/commands/spec#field-suggestions).
+
+## Python projects
+
+`evnx init` detects PostgreSQL from psycopg 3 and MySQL from the Python drivers, reads the
+optional and group dependencies in `pyproject.toml`, and says so when SQLAlchemy has no
+driver. `evnx init --from-source` reads pydantic-settings classes: a field
+`database_url: str` in `class Settings(BaseSettings)` is proposed as `DATABASE_URL`, with
+the `env_prefix` and aliases applied. See [evnx init](/guides/commands/init#pydantic-settings).
+
+## Scan
+
+- An `evnx:allow` marker at the end of a line covers that line only. It used to cover the
+  next line too, so a real key right below a test key was not reported.
+- `--update-baseline` on a narrower run (one path, `--severity`, `--staged`, `--history`)
+  keeps the accepted findings it did not look at.
+- Baselines and SARIF name files from the project root, so a scan from a subfolder matches.
+- The next steps fit where the file is: no `git filter-repo` outside a repository,
+  `--replace-text` for a source file, and no force push in a repository with no remote.
+- `redis://:PASSWORD@host` is found, a private-key header with a few bytes under it is
+  medium confidence, and folder walks skip `.mypy_cache`, `.pytest_cache`, `.ruff_cache`
+  and `.tox`.
+
+## Other fixes
+
+- `evnx run` with masking exits when the command does, even if a background process the
+  command started still holds the output open. A cancelled CI job used to keep running.
+- `evnx run -q` keeps the warning about proxy and certificate variables.
+- `evnx sync -q` prints nothing on a successful write, and `sync` keeps a CRLF file CRLF.
+- `evnx platform` with no Vercel token exits `10`, as its help says, and `platform diff`
+  says `create` for a key only the local file has.
+- `evnx doctor --fix --yes` is accepted, and `evnx spec init --dry-run` prints the contract
+  and writes nothing.
+- `evnx add` masks the template values it reports (a URL's password included), and a name
+  the template already has with another value now reaches `.env` instead of neither file.
+- `evnx commands --json` lists each argument's other `--long` spellings in `long_aliases`.
+
+The full list is in the [changelog](/changelog).
+
+## Security
+
+evnx cloud now uses **evnx-crypto 0.3** (ed25519-dalek 3, x25519-dalek 3, curve25519-dalek
+5.1), with the fixed curve25519-dalek. Keys, signatures and wraps are the same bytes as
+before, so vaults written by 0.16.0 open, and 0.16.0 reads what 0.16.1 writes.
+RUSTSEC-2026-0620 is recorded in the audit file: the affected backend is built only by a
+nightly compiler, and every evnx release is built with stable. Only `crypto_box`, behind
+`migrate --to github`, still reaches curve25519-dalek 4.1.3.
+
+## Updating
+
+`evnx update` prints the command for the channel you installed from. In CI, move the pin
+to `EVNX_VERSION=0.16.1`, and in `.pre-commit-config.yaml` to `rev: v0.16.1`.

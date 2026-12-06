@@ -3,13 +3,13 @@ title: "Containers: Docker, Compose and Kubernetes"
 section: use-cases
 order: 23
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-06"
 excerpt: "Keep .env files out of images, pass values at runtime, generate Compose and Kubernetes config with evnx convert, and know what not to commit."
 difficulty: intermediate
 timeToComplete: "20 minutes"
 tags: ["docker", "docker-compose", "kubernetes", "containers", "convert", "secrets"]
 commands: ["convert", "doctor", "migrate", "run", "scan"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -19,7 +19,7 @@ A container image is easy to copy and hard to recall. If a `.env` file gets bake
 a layer, every person who can pull the image can read it. This guide keeps secrets out
 of images, passes them at runtime, and uses `evnx convert` to write Compose and
 Kubernetes config from the `.env` you already have. Every evnx output is from a real
-run of evnx 0.16.0; values are fake.
+run of evnx 0.16.1; values are fake.
 
 | Task | The usual way | With evnx |
 |---|---|---|
@@ -284,6 +284,9 @@ evnx migrate --to aws-secrets-manager --secret-name shop/prod --dry-run
 ```
 
 ```text
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
+
+
 ✓ Loaded 5 secrets from .env
 
 · AWS Secrets Manager migration
@@ -298,8 +301,8 @@ Dry-run — would print commands for AWS Secrets Manager:
   …
 ```
 
-`dry run — nothing was uploaded and nothing was written`. Without `--secret-name` the
-preview says so and a real run needs it. See
+The summary ends with `dry run — nothing was uploaded and nothing was written`. Without
+`--secret-name` the preview says `A real run needs --secret-name.` See
 [AWS secret migration](/guides/use-cases/use-case-aws-secret-migration) for the full
 walk-through, and the [convert reference](/guides/reference/convert-reference) for every
 format and flag.

@@ -7,9 +7,9 @@ excerpt: "Change one variable in an env file in place: its position, comments, e
 difficulty: beginner
 timeToComplete: "4 minutes"
 tags: ["set", "get", "env", "secrets", "ci-cd", "evnx"]
-commands: ["add", "add custom", "doctor", "get", "history", "remove", "set", "sync", "undo"]
-evnxVersion: "0.16.0"
-updatedAt: "2026-11-26"
+commands: ["add", "add custom", "align", "doctor", "get", "history", "remove", "set", "sync", "undo"]
+evnxVersion: "0.16.1"
+updatedAt: "2026-12-05"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -17,7 +17,8 @@ draft: false
 
 `evnx set` changes one variable in an env file and leaves everything else as it was. The
 line keeps its position, the comment after it, an `export` prefix and its quoting. A name
-that is not in the file is added at the end. **v0.15.0+**. **v0.16.0** adds
+that is not in the file is added at the end, unless the file holds a `# NAME=` placeholder for
+it, which is filled where it stands (**v0.16.1**, [below](#a-name-with-a--name-placeholder)). **v0.15.0+**. **v0.16.0** adds
 `--from-file` for a value in a file (a certificate, a key) and `--fill` to fill in every
 empty or placeholder value in one go.
 
@@ -123,9 +124,9 @@ evnx warns that the value is in your shell's history and `ps`, and says what to 
 time:
 
 ```text
-! The value is on the command line, so your shell history has it. Next time leave it off and
-  type it when asked, or pipe it in: printf %s "$VALUE" | evnx set NAME
+! The value is on the command line, so your shell history has it. Next time leave it off and type it when asked, or pipe it in: printf %s "$VALUE" | evnx set NAME
 ✓ ./.env: DB_PASSWORD  added (value hidden)
+  backup ./.env.bak   undo: evnx undo .env
 ```
 
 ---
@@ -251,6 +252,38 @@ secret. A new name shows `added`:
 `--dry-run` prints the same line under `Dry run: nothing was written.` and changes
 nothing, with or without a terminal.
 
+### A name with a `# NAME=` placeholder
+
+**v0.16.1**. [`evnx align`](/guides/commands/align#keys-the-file-lacks) writes `# NAME=` for a
+name the file lacks. `evnx set` fills that line instead of adding a new one at the end, so
+the file stays in the template's order:
+
+```text
+# .env
+# Cache
+# REDIS_URL=
+PORT=3000
+```
+
+```console
+$ evnx set REDIS_URL=redis://localhost:6379
+✓ ./.env: REDIS_URL  added: redis://localhost:6379
+  backup ./.env.bak   undo: evnx undo .env
+```
+
+```text
+# .env
+# Cache
+REDIS_URL=redis://localhost:6379
+PORT=3000
+```
+
+The line still says `added`, and the JSON `status` is `"added"`. Only an empty,
+commented-out assignment of that exact name is filled, and only when there is one. Two
+`# NAME=` lines, or `# NAME=old-value`, are left as comments and the value is added at the
+end, as before. A `# NAME=` line inside another variable's quoted multiline value belongs to
+that value and is never touched. `--fill` uses the same writer.
+
 ---
 
 ## Confirming a replacement
@@ -278,7 +311,7 @@ name and what happened. A value is never in it:
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.16.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "dry_run": false,
   "file": "./.env",
   "name": "PORT",
@@ -295,7 +328,7 @@ name and what happened. A value is never in it:
 | Code | Meaning |
 |---|---|
 | `0` | The change was made, shown (`--dry-run`) or not needed (`--if-missing`) |
-| `2` | Could not run: no env file, a name that is not a valid variable name, a usage error |
+| `2` | Could not run: no env file, a read-only env file, a name that is not a valid variable name, a usage error |
 | `4` | Declined: you answered no, or a confirmation or value was needed and there is no terminal and no `--yes` |
 | `141` | Output closed early (broken pipe) |
 
@@ -304,7 +337,8 @@ name and what happened. A value is never in it:
 ## Good to know
 
 - **The backup is private.** `.env.bak` is mode 600, is recorded in `.evnx/backups.json` and,
-  in a git repository, `*.bak` and that record are added to `.gitignore`. See
+  in a git repository, `*.bak` and that record are added to `.gitignore` (`evnx set --help`
+  says so from **v0.16.1**). See
   [`evnx history`](/guides/commands/history) and [`evnx undo`](/guides/commands/undo).
 - **The file's own mode is kept.** `set` does not change it. If the file is readable by
   other users, evnx says so and names `evnx doctor --fix`.

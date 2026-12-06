@@ -3,13 +3,13 @@ section: "commands"
 order: 2
 title: "evnx add"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-05"
 excerpt: "Reference for evnx add: add the variables of a service, framework, stack or your own to .env.example and .env, or import many from a JSON, YAML, INI, .properties, CSV or web.config file, skipping what is already there."
 difficulty: "intermediate"
 timeToComplete: "2 minutes"
 tags: ["add", "reference", "cli", "environment-variables"]
-commands: ["add", "add blueprint", "add custom", "add framework", "add import", "add service", "init", "set", "spec init"]
-evnxVersion: "0.16.0"
+commands: ["add", "add blueprint", "add custom", "add framework", "add import", "add service", "align", "history", "init", "set", "spec init", "validate"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - commands/init
@@ -70,8 +70,9 @@ to pick from. `evnx add --list` prints every id.
 | Code | Meaning |
 |------|---------|
 | `0` | variables added, or nothing to do: they were already there, or it was a `--dry-run` |
-| `4` | **v0.13.0+** — you answered `n` to the final question (or pressed Esc there): nothing was written |
-| `2` | stopped: an unknown id or language, a bad argument, no terminal to ask (add `--yes`), an `add import` that refused a name (nothing written), or a write error (for example a read-only `.env`, or `--dir` pointing at a folder that does not exist) |
+| `2` | stopped: an unknown id or language, a bad argument, an `add import` that refused a name (nothing written), or a write error (for example a read-only `.env`, or `--dir` pointing at a folder that does not exist) |
+| `4` | **v0.13.0+** — you answered `n` to the final question (or pressed Esc there), or there was no terminal to ask on and no `--yes`: nothing was written |
+| `141` | output closed early (broken pipe) |
 
 <Callout type="warning">
 ⚠️ **Changed in 0.13.0: a declined confirmation exits `4`, not `0`.** Saying no to
@@ -89,7 +90,7 @@ Preview:
 5 variables
   • service ×5
   Categories: Cache
-Add these 5 variables to .env.example? [Y/n] n
+Add these 5 variables to .env.example and .env? [Y/n] n
 Aborted. Nothing was written.
 $ echo $?
 4
@@ -129,16 +130,18 @@ $ evnx add framework --language python nextjs --yes
 Error: Unknown framework 'nextjs' for language 'python'.
 
 nextjs is a javascript_typescript framework: use --language javascript_typescript, or leave --language out.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ### Your own variables
 
 ```console
 $ evnx add custom API_URL=https://api.example.com DEBUG=false --yes
-✓ Added 2 custom variables
+✓ Added 2 custom variables to .env
 
 $ evnx add custom STRIPE_WEBHOOK_SECRET --desc "Stripe webhook signing secret" --category security --required --yes
-✓ Added 1 custom variable
+✓ Added 1 custom variable to .env
 ```
 
 ```env
@@ -341,13 +344,13 @@ and `.env.example` when there is none.
 | File | What happens |
 |------|--------------|
 | the template (`.env.example`) | The names it lacks are appended, under the same section headings `init` writes, with a `# Added by evnx add on <date>` line |
-| `.env` | The names it lacks are appended with their placeholders. A name it already has is left alone, so a value you set stays the one in effect |
+| `.env` | The names it lacks are appended with their placeholders. A name it already has is left alone, so a value you set stays the one in effect. **v0.16.1**: a name with a `# NAME=` placeholder (what [`evnx align`](/guides/commands/align#keys-the-file-lacks) writes) is filled on that line instead of appended. `add` keeps a `.bak` of the `.env` it changes, listed by [`evnx history`](/guides/commands/history), so [`evnx undo .env`](/guides/commands/undo) reverts only this change. A read-only `.env` is refused (exit `2`) |
 | `.env`, when there is none | Created as a copy of `.env.example`, as `evnx init` does: asked in a terminal, done under `--yes` |
 | `.gitignore` | Written only when `add` creates `.env` (`.gitignore` first). Otherwise checked: `add` warns if the `.env` it wrote to could be committed |
 
 ```console
 $ evnx add service redis --yes
-✓ Created .gitignore with .env*, !.env.example, !.env.sample, !.env.template
+✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Created .env from .env.example
 ✓ Added 5 variables for Redis
 ```
@@ -367,17 +370,22 @@ Each name is checked in each file:
 |-------------------|-----------------|
 | missing | appended (and to `.env` if `.env` lacks it) |
 | present, same value | skipped |
-| present, different value | kept as it is, listed, and not added to `.env` either |
+| present, different value | kept as it is and listed. **v0.16.1**: the name still reaches `.env`, with the template's value (it used to reach neither file) |
 
 `.env` catches up with names `.env.example` already had. Values in `.env` are
 never compared or printed: they are yours, and differ from the placeholders by
 design.
 
+**v0.16.1**: the template values in the message are masked as `evnx validate` masks
+them, a URL's password included, and so are the JSON `existing` and `new` fields:
+
 ```console
 $ evnx add service redis --yes
+…
 ! 1 variable with a different value in .env.example: kept as it is
-  • REDIS_URL (existing: "redis://cache.internal:6379/0", new: "redis://localhost:6379/0")
+  • REDIS_URL (existing: "redis://:***@cache.internal:6379/0", new: "redis://localhost:6379/0")
 ✓ Added 4 variables for Redis, skipped 1 already present
+· Added 1 variable to .env that .env.example already had: REDIS_URL
 ```
 
 ### Browser copies
@@ -406,16 +414,17 @@ writes nothing:
 $ evnx add service redis --dry-run
 Dry run (for Redis): nothing was written.
   .env.example: would add 4 variables: REDIS_DB, REDIS_HOST, REDIS_PASSWORD, REDIS_PORT
-  different value, would keep: REDIS_URL (existing: "redis://cache.internal:6379/0", new: "redis://localhost:6379/0")
-  .env: would add 4 variables: REDIS_DB, REDIS_HOST, REDIS_PASSWORD, REDIS_PORT
+  different value, would keep: REDIS_URL (existing: "redis://:***@cache.internal:6379/0", new: "redis://localhost:6379/0")
+  .env: would add 5 variables: REDIS_DB, REDIS_HOST, REDIS_PASSWORD, REDIS_PORT, REDIS_URL
 ```
 
 `--json` prints one document and nothing else on stdout. This is the same dry run, in a
-folder whose `.env.example` already holds a different `REDIS_URL` (evnx 0.10.18):
+folder whose `.env.example` already holds a different `REDIS_URL`, with a password:
 
 ```console
 $ evnx add service redis --dry-run --json
 {
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "added": [
     "REDIS_DB",
     "REDIS_HOST",
@@ -424,7 +433,8 @@ $ evnx add service redis --dry-run --json
   ],
   "conflicts": [
     {
-      "existing": "redis://cache.internal:6379/0",
+      "existing": "redis://:***@cache.internal:6379/0",
+      "file": ".env.example",
       "name": "REDIS_URL",
       "new": "redis://localhost:6379/0"
     }
@@ -439,7 +449,8 @@ $ evnx add service redis --dry-run --json
     "REDIS_DB",
     "REDIS_HOST",
     "REDIS_PASSWORD",
-    "REDIS_PORT"
+    "REDIS_PORT",
+    "REDIS_URL"
   ],
   "env_committable": false,
   "env_created": false,
@@ -464,7 +475,11 @@ Error: there is no terminal to confirm with.
 
 Add --yes to write without asking:
   evnx add service twilio --yes
+
+No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
 ```
+
+That exits `4`.
 
 ---
 
@@ -477,7 +492,7 @@ Add --yes to write without asking:
 <Callout type="warning">
 This table used to list `CI`. **evnx never read it.** Whether `add` can ask is
 decided by whether stdin is a terminal. In CI it is not, so pass `--yes` (or
-`--dry-run`); without one, `add` stops with exit 2 and says so.
+`--dry-run`); without one, `add` stops with exit 4 and says so.
 </Callout>
 
 ---
@@ -499,6 +514,20 @@ subfolder); a symlinked config is written through, with a notice. New names are
 recorded the way `evnx spec init` infers them (**v0.10.6+**): a format the
 catalogue's example value would fail is left out, and a URL with a password in
 it, or a `*_PWD` name, is declared secret.
+
+**v0.16.1**: each new `[vars.NAME]` table gets the fields it does not set as commented
+suggestions, as [`evnx spec init`](/guides/commands/spec#field-suggestions) writes them:
+
+```toml
+[vars.REDIS_URL]
+required = false
+format = "url"
+# description = ""
+# secret = true                            # leave out to let scan decide
+# environments = ["production"]            # leave out: every environment
+```
+
+`[spec] hints = false` in `.evnx.toml` turns them off.
 
 It **only appends**: a name already declared is left exactly as it is, so a
 hand-written `required = false` survives an unrelated `evnx add`. With `--dir`,

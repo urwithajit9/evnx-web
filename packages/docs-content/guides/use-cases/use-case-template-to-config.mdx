@@ -3,13 +3,13 @@ section: "use-cases"
 order: 5
 title: "Production Use Cases — Real-World `evnx template` Workflows"
 publishedAt: "2026-03-11"
-updatedAt: "2026-10-25"
+updatedAt: "2026-12-06"
 excerpt: "Explore real production scenarios where `evnx template` eliminates manual config file editing — with before/after comparisons showing the friction of hand-crafted files vs. template-driven generation."
 difficulty: "intermediate"
 timeToComplete: "15 minutes"
 tags: ["template", "use-cases", "production", "workflow", "config", "ci-cd"]
 commands: ["template"]
-evnxVersion: "0.5.2"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - commands/template
@@ -32,11 +32,11 @@ draft: false
 ## Why this matters
 
 Config file management seems manageable until you're:
-- 🐳 Maintaining three slightly different `docker-compose.yml` files for dev, staging, and prod
-- ☸️ Hand-editing Kubernetes YAML and hoping replica counts and log levels are valid types
-- ⚙️ Copying values into TOML or INI files that have no native environment variable support
-- 🌐 Keeping Nginx server blocks for five services in sync when a port changes
-- 🚀 Writing CI/CD scripts that regenerate configs differently per deployment target
+- Maintaining three slightly different `docker-compose.yml` files for dev, staging, and prod
+- Hand-editing Kubernetes YAML and hoping replica counts and log levels are valid types
+- Copying values into TOML or INI files that have no native environment variable support
+- Keeping Nginx server blocks for five services in sync when a port changes
+- Writing CI/CD scripts that regenerate configs differently per deployment target
 
 **Without tooling**, these scenarios mean manual editing across multiple files, copy-paste drift between environments, no type validation, and secrets that creep into committed files.
 
@@ -46,10 +46,10 @@ Config file management seems manageable until you're:
 
 ## Use Case 1: Docker Compose Files per Environment
 
-### 🎯 Scenario
+### Scenario
 Your team runs a web service with a background worker and PostgreSQL. Docker Compose configuration differs between dev (local images, debug on, low resource limits) and production (versioned images, debug off, specific port bindings).
 
-### ❌ Without `evnx template` (Manual Approach)
+### Without `evnx template` (Manual Approach)
 
 ```bash
 # You end up with three diverging files:
@@ -69,12 +69,12 @@ docker-compose.prod.yml      # production
 ```
 
 **Pain points:**
-- 🚫 Three files drift apart silently — no structural diff, just values
-- 🚫 No validation that `APP_PORT` is actually a number before compose runs
-- 🚫 Real credentials accidentally committed to `docker-compose.prod.yml`
-- 🚫 PR reviews are noisy — changes mixed with formatting drift
+- Three files drift apart silently — no structural diff, just values
+- No validation that `APP_PORT` is actually a number before compose runs
+- Real credentials accidentally committed to `docker-compose.prod.yml`
+- PR reviews are noisy — changes mixed with formatting drift
 
-### ✅ With `evnx template`
+### With `evnx template`
 
 **`docker-compose.yml.template`** (committed, no secrets):
 
@@ -138,6 +138,7 @@ evnx template --input docker-compose.yml.template --output docker-compose.yml --
 evnx template --input docker-compose.yml.template --output docker-compose.yml.prod --env .env.production --gitignore
 
 ✓ Loaded 6 variables from .env.production
+✓ Read template from docker-compose.yml.template
 ✓ Generated config at docker-compose.yml.prod
 ✓ Added 'docker-compose.yml.prod' to .gitignore
 ```
@@ -168,11 +169,11 @@ services:
 ```
 
 **Benefits:**
-- ✅ One template in version control — diffs show real structural changes only
-- ✅ `{{APP_PORT|int}}` ensures the port binding is always a valid integer
-- ✅ `{{DEBUG|bool}}` produces `true`/`false` — valid YAML boolean values
-- ✅ `{{APP_ENV|upper}}` normalizes the environment name regardless of how it's set in `.env`
-- ✅ No secrets ever touch the template file
+- One template in version control — diffs show real structural changes only
+- `{{APP_PORT|int}}` ensures the port binding is always a valid integer
+- `{{DEBUG|bool}}` produces `true`/`false` — valid YAML boolean values
+- `{{APP_ENV|upper}}` normalizes the environment name regardless of how it's set in `.env`
+- No secrets ever touch the template file
 
 <Callout type="success">
   <strong>Time saved: eliminating 3 diverging files → 1 template.</strong> Every environment change is a one-line edit to a <code>.env.*</code> file and one regeneration command.
@@ -182,10 +183,10 @@ services:
 
 ## Use Case 2: Kubernetes ConfigMap YAML with Typed Values
 
-### 🎯 Scenario
+### Scenario
 Your Kubernetes deployment reads app config from a ConfigMap. Values need to be correctly typed (integers for replica counts and pool sizes, uppercase for log levels), and some optional fields should have safe defaults rather than rendering as empty strings when unset.
 
-### ❌ Without `evnx template` (Manual Approach)
+### Without `evnx template` (Manual Approach)
 
 ```bash
 # Developer hand-edits k8s/configmap.yaml:
@@ -204,12 +205,12 @@ data:
 ```
 
 **Pain points:**
-- 🚫 Empty values for optional vars cause silent misconfigurations
-- 🚫 No validation that replica counts are integers before `kubectl apply`
-- 🚫 Inconsistent casing for log levels and booleans across environments
-- 🚫 Manual YAML editing risks indentation errors that break `kubectl`
+- Empty values for optional vars cause silent misconfigurations
+- No validation that replica counts are integers before `kubectl apply`
+- Inconsistent casing for log levels and booleans across environments
+- Manual YAML editing risks indentation errors that break `kubectl`
 
-### ✅ With `evnx template`
+### With `evnx template`
 
 **`k8s/configmap.yaml.template`** (committed):
 
@@ -279,11 +280,11 @@ data:
 ```
 
 **Benefits:**
-- ✅ `{{LOG_LEVEL|upper}}` enforces consistent casing — app code can rely on uppercase
-- ✅ `{{DB_POOL_SIZE|int}}` catches `"twenty-five"` before the pod starts, not after
-- ✅ `{{ENABLE_CACHING|bool}}` normalizes `yes`/`1`/`on`/`true`/`True` → `true` consistently; a value it does not recognise stops the run instead of becoming `false` (**v0.10.5+**)
-- ✅ `{{SUPPORT_EMAIL|default:support@example.com}}` prevents empty required-ish fields
-- ✅ `{{ANALYTICS_ENDPOINT|default:}}` has an empty fallback, so the unset variable is intentional and the run does not stop
+- `{{LOG_LEVEL|upper}}` enforces consistent casing — app code can rely on uppercase
+- `{{DB_POOL_SIZE|int}}` catches `"twenty-five"` before the pod starts, not after
+- `{{ENABLE_CACHING|bool}}` normalizes `yes`/`1`/`on`/`true`/`True` → `true` consistently; a value it does not recognise stops the run instead of becoming `false` (**v0.10.5+**)
+- `{{SUPPORT_EMAIL|default:support@example.com}}` prevents empty required-ish fields
+- `{{ANALYTICS_ENDPOINT|default:}}` has an empty fallback, so the unset variable is intentional and the run does not stop
 
 <Callout type="warning">
   <strong>A placeholder with no value and no fallback is an error.</strong> Since v0.11.0, if the template names a variable that <code>.env.production</code> does not define and the placeholder has no <code>|default:</code>, evnx lists every such name, writes nothing and exits <code>2</code>. Give optional fields a fallback, as <code>ANALYTICS_ENDPOINT</code> has here; for required ones the failure is the misconfiguration caught before <code>kubectl apply</code>. <code>--allow-unresolved</code> writes the placeholder through as it is.
@@ -293,10 +294,10 @@ data:
 
 ## Use Case 3: TOML Config for Apps Without Native Env Expansion
 
-### 🎯 Scenario
+### Scenario
 Your Rust API server reads its configuration from `config.toml` at startup. TOML has no native environment variable expansion — values are literals. You need typed values: integers for connection limits, booleans for feature toggles, and lowercase strings for mode names. Without a generation step, every deploy means hand-editing the TOML file.
 
-### ❌ Without `evnx template` (Manual Approach)
+### Without `evnx template` (Manual Approach)
 
 ```bash
 # Developer edits config.toml before each deploy:
@@ -318,12 +319,12 @@ enable_beta = true       # Forget to flip this to false in prod last release
 ```
 
 **Pain points:**
-- 🚫 TOML is committed to the repo — secrets leak into git history
-- 🚫 No validation that `workers` or `port` are integers before the app panics
-- 🚫 Manual value changes per environment with no audit trail
-- 🚫 Boolean values must match TOML syntax exactly (`true`/`false`, not `yes`/`1`)
+- TOML is committed to the repo — secrets leak into git history
+- No validation that `workers` or `port` are integers before the app panics
+- Manual value changes per environment with no audit trail
+- Boolean values must match TOML syntax exactly (`true`/`false`, not `yes`/`1`)
 
-### ✅ With `evnx template`
+### With `evnx template`
 
 **`config.toml.template`** (committed, safe):
 
@@ -379,14 +380,22 @@ APP_NAME=my api
 evnx template --input config.toml.template --output config.toml --env .env.staging
 
 ✓ Loaded 9 variables from .env.staging
+✓ Read template from config.toml.template
 ✓ Generated config at config.toml
+! 'config.toml' may contain secrets and is not in .gitignore
 
-# Production
-evnx template --input config.toml.template --output config.toml --env .env.production
+# Production, on the same machine: --force replaces the staging file
+evnx template --input config.toml.template --output config.toml --env .env.production --force
 
 ✓ Loaded 9 variables from .env.production
+✓ Read template from config.toml.template
 ✓ Generated config at config.toml
+Replaced config.toml
 ```
+
+Without `--force`, an existing output is refused and nothing is written (exit `2`):
+`Error: config.toml already exists, so nothing was written.` On a deploy host that
+generates only its own environment, the first command is all you need.
 
 **Generated `config.toml` (staging):**
 
@@ -408,11 +417,11 @@ service_name = "My Api"
 ```
 
 **Benefits:**
-- ✅ `{{SERVER_PORT|int}}` and `{{WORKER_COUNT|int}}` produce unquoted TOML integers — exactly what the Rust parser expects
-- ✅ `{{ENABLE_BETA|bool}}` and `{{ENABLE_METRICS|bool}}` normalize `yes`/`1`/`true` → TOML `true`/`false`
-- ✅ `{{APP_ENV|lower}}` normalizes `Staging`/`STAGING`/`staging` → consistent lowercase
-- ✅ `config.toml.template` is safe to commit — no secrets, just structure
-- ✅ Generated `config.toml` is gitignored; injected fresh each deploy
+- `{{SERVER_PORT|int}}` and `{{WORKER_COUNT|int}}` produce unquoted TOML integers — exactly what the Rust parser expects
+- `{{ENABLE_BETA|bool}}` and `{{ENABLE_METRICS|bool}}` normalize `yes`/`1`/`true` → TOML `true`/`false`
+- `{{APP_ENV|lower}}` normalizes `Staging`/`STAGING`/`staging` → consistent lowercase
+- `config.toml.template` is safe to commit — no secrets, just structure
+- Generated `config.toml` is gitignored; injected fresh each deploy
 
 <Callout type="danger">
   <strong>Add generated output files to <code>.gitignore</code>.</strong> Only the <code>.template</code> file belongs in version control. The generated <code>config.toml</code> will contain real credentials from <code>.env</code> and must never be committed. Run with <code>--gitignore</code> to let evnx add it automatically, or add <code>config.toml</code> to <code>.gitignore</code> manually before your first commit.
@@ -422,10 +431,10 @@ service_name = "My Api"
 
 ## Use Case 4: Nginx Server Block Generation
 
-### 🎯 Scenario
+### Scenario
 You run five services behind Nginx. Each has a different domain, upstream port, worker process count, and log level depending on the environment. Keeping five separate `nginx.conf` files synchronized when a timeout or log format changes is a constant source of drift and late-night incidents.
 
-### ❌ Without `evnx template` (Manual Approach)
+### Without `evnx template` (Manual Approach)
 
 ```bash
 # You maintain:
@@ -448,12 +457,12 @@ nginx/worker.staging.conf
 ```
 
 **Pain points:**
-- 🚫 Structural changes require editing every env variant of every service config
-- 🚫 No validation that numeric values (`worker_processes`, `proxy_connect_timeout`) are integers
-- 🚫 Optional directives left blank rather than given safe defaults
-- 🚫 `nginx -t` is the only safety net — runs too late in the deploy process
+- Structural changes require editing every env variant of every service config
+- No validation that numeric values (`worker_processes`, `proxy_connect_timeout`) are integers
+- Optional directives left blank rather than given safe defaults
+- `nginx -t` is the only safety net — runs too late in the deploy process
 
-### ✅ With `evnx template`
+### With `evnx template`
 
 **`nginx/service.conf.template`** (committed):
 
@@ -578,10 +587,10 @@ http {
 ```
 
 **Benefits:**
-- ✅ `{{WORKER_PROCESSES|int}}` and `{{UPSTREAM_PORT|int}}` catch non-integer values before `nginx -t`
-- ✅ `{{LOG_LEVEL|default:warn}}` produces a valid directive even when `LOG_LEVEL` is unset — no blank `error_log` line
-- ✅ One template for all services and environments — structural changes (log format, proxy headers) touch one file
-- ✅ `LOG_LEVEL` is absent from `.env.api.dev` and the run still succeeds, because the placeholder carries a fallback; without `|default:warn` the run would stop with exit `2`
+- `{{WORKER_PROCESSES|int}}` and `{{UPSTREAM_PORT|int}}` catch non-integer values before `nginx -t`
+- `{{LOG_LEVEL|default:warn}}` produces a valid directive even when `LOG_LEVEL` is unset — no blank `error_log` line
+- One template for all services and environments — structural changes (log format, proxy headers) touch one file
+- `LOG_LEVEL` is absent from `.env.api.dev` and the run still succeeds, because the placeholder carries a fallback; without `|default:warn` the run would stop with exit `2`
 
 <Callout type="info">
   <strong>The fallback is what keeps this run green.</strong> When <code>LOG_LEVEL</code> is not set in <code>.env.api.dev</code>, the <code>\|default:warn</code> filter takes over. A variable like <code>SERVER_NAME</code> that has no fallback and is missing from the env file fails the generation instead (exit <code>2</code>, nothing written).
@@ -591,10 +600,10 @@ http {
 
 ## Use Case 5: Multi-Environment Config Generation in CI/CD
 
-### 🎯 Scenario
+### Scenario
 Your deployment pipeline needs to generate application config files for dev, staging, and production before uploading them to the respective environments. Each environment has its own `.env` file managed by your secrets manager. The CI script must regenerate all configs on every deploy, and output must be verbose enough to debug failures in CI logs.
 
-### ❌ Without `evnx template` (Manual Approach)
+### Without `evnx template` (Manual Approach)
 
 ```bash
 # CI script maintains separate sed/awk substitution per file:
@@ -613,12 +622,12 @@ sed -i "s/__PORT__/8080/g" config.yaml
 ```
 
 **Pain points:**
-- 🚫 `sed` substitutions are fragile — special characters in values break them
-- 🚫 No boolean or integer normalization — app receives whatever string is in `.env`
-- 🚫 Adding a new config key means updating CI scripts, not just the template
-- 🚫 Silent failures: `sed` succeeds even when the pattern doesn't match
+- `sed` substitutions are fragile — special characters in values break them
+- No boolean or integer normalization — app receives whatever string is in `.env`
+- Adding a new config key means updating CI scripts, not just the template
+- Silent failures: `sed` succeeds even when the pattern doesn't match
 
-### ✅ With `evnx template`
+### With `evnx template`
 
 **`config.yaml.template`** (committed):
 
@@ -667,7 +676,10 @@ upload_config deploy/config.production.yaml production
 
 ```
 --- Generating config for: staging ---
-Running template in verbose mode
+⋯ Running template in verbose mode
+
+  Generate config from template
+
 ✓ Loaded 8 variables from .env.staging
 ✓ Read template from config.yaml.template
 ✓ Generated config at deploy/config.staging.yaml
@@ -708,12 +720,12 @@ sentry:
 ```
 
 **Benefits:**
-- ✅ `{{DEBUG|bool}}` and `{{SENTRY_ENABLED|bool}}` normalize all truthy variants — CI `.env` files can use `yes`, `1`, or `true` interchangeably
-- ✅ `{{APP_PORT|int}}` fails the CI job immediately if the port value is invalid — before the config reaches the environment
-- ✅ `{{SENTRY_DSN|default:}}` uses an empty default so staging (which has no DSN) produces a valid YAML string instead of stopping with an unresolved-placeholder error
-- ✅ `--verbose` ensures each generation step is logged in CI output, so a failure names the variables that had no value
-- ✅ `--gitignore` adds each generated `deploy/config.*.yaml` to `.gitignore` automatically — idempotent on repeated runs, so re-running the pipeline never creates duplicates
-- ✅ Adding a new config key means updating the template only — the CI script and the loop don't change
+- `{{DEBUG|bool}}` and `{{SENTRY_ENABLED|bool}}` normalize all truthy variants — CI `.env` files can use `yes`, `1`, or `true` interchangeably
+- `{{APP_PORT|int}}` fails the CI job immediately if the port value is invalid — before the config reaches the environment
+- `{{SENTRY_DSN|default:}}` uses an empty default so staging (which has no DSN) produces a valid YAML string instead of stopping with an unresolved-placeholder error
+- `--verbose` ensures each generation step is logged in CI output, so a failure names the variables that had no value
+- `--gitignore` adds each generated `deploy/config.*.yaml` to `.gitignore` automatically — idempotent on repeated runs, so re-running the pipeline never creates duplicates
+- Adding a new config key means updating the template only — the CI script and the loop don't change
 
 <Callout type="tip">
   <strong>Use <code>|default:</code> (empty default) for optional secrets.</strong> If a variable like <code>SENTRY_DSN</code> is legitimately absent in some environments, <code>{"{{SENTRY_DSN|default:}}"}</code> substitutes an empty string rather than stopping the run with an unresolved-placeholder error. Your app can then check for an empty string to disable the integration.

@@ -3,13 +3,13 @@ title: "evnx backup"
 section: commands
 order: 3
 publishedAt: "2026-03-10"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Encrypt a .env file into one portable backup file — AES-256-GCM, a key from Argon2id over a passphrase you choose — and keep the last few versions beside it. No account, no network."
 difficulty: beginner
 timeToComplete: "5 minutes"
 tags: ["backup", "encryption", "security", "disaster-recovery", "evnx"]
 commands: ["backup", "restore"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - reference/concepts-security-model
@@ -85,8 +85,8 @@ evnx backup
   evnx backup  Encrypt and back up your .env file
 
 ✓ Read 160 bytes from .env
-Enter encryption password: [hidden]
-Confirm password: [hidden]
+Enter encryption passphrase: [hidden]
+Confirm passphrase: [hidden]
 
 ✓ Backup created successfully
   Source  : .env
@@ -95,20 +95,19 @@ Confirm password: [hidden]
   Verified: no
 
 ! Important:
-  • Keep your password (or key file) safe — it cannot be recovered
+  • Keep your passphrase (or key file) safe — it cannot be recovered
   • Store the backup in a secure, separate location
   • To restore: evnx restore .env.backup --output .env
   • Test the restore before deleting the original .env
+· This file is encrypted. Committing it is as safe as its passphrase.
   Docs: https://docs.evnx.dev/cli/commands/backup
 ```
 
 The passphrase is asked twice. It must be at least 8 characters:
 
 ```text
-Enter encryption password: [hidden]
-Error: Password must be at least 8 characters (got 5)
-
-No verdict: evnx did not finish. This is not a clean result.
+Enter encryption passphrase: [hidden]
+Error: Passphrase must be at least 8 characters (got 5)
 ```
 
 ### Back up another environment
@@ -148,13 +147,12 @@ evnx backup --key-file short.key --output s.bak
 ```
 
 ```text
-✓ Read 160 bytes from .env
 Error: The key file short.key must be at least 8 characters (got 3)
 
   Only a new backup needs it: one made earlier with a shorter passphrase still restores.
-
-No verdict: evnx did not finish. This is not a clean result.
 ```
+
+Exit `2`, before the file is read.
 
 `EVNX_PASSWORD=abc evnx backup` is refused the same way. Characters are counted,
 not bytes, so `äöüßäöüß` is eight.
@@ -173,7 +171,7 @@ EVNX_PASSWORD="$BACKUP_PASSPHRASE" evnx backup --output env.bak
 
 ```text
 ✓ Read 160 bytes from .env
-! Reading password from EVNX_PASSWORD environment variable.
+! Reading passphrase from EVNX_PASSWORD environment variable.
   Less secure than interactive prompt — avoid in shared environments.
 
 ✓ Backup created successfully
@@ -200,7 +198,7 @@ Error: there is no terminal to ask for the passphrase on.
     evnx backup .env --key-file <path>
     EVNX_PASSWORD=… evnx backup .env
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ---
@@ -247,10 +245,14 @@ evnx backup .env --key-file backup.key --output .env
 
 ```text
 Error: --output '.env' is the same file as the env file '.env'. Nothing was written; choose another --output.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ```text
 Error: backups-dir exists and is not a regular file
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 The same holds for a symlink or hard link to the source, for
@@ -279,8 +281,8 @@ evnx backup --key-file backup.key --verify
 ```
 
 It costs one more Argon2id round — a fraction of a second to about a second,
-depending on the machine. If the check fails, evnx exits `6` and leaves the backup on
-disk for inspection; the source is never modified.
+depending on the machine. If the check fails, evnx exits `2` (`Backup integrity check
+failed: …`) and leaves the backup on disk for inspection; the source is never modified.
 
 ---
 
@@ -327,7 +329,7 @@ mkdir -p backups && docker compose run --rm backup
 
 The image runs as an unprivileged `evnx` user, which cannot write into a folder on
 the host that you own: without `user:` the write fails with `Permission denied`
-(exit `5`), and without `backups/` with "the directory /work/backups does not exist".
+(exit `2`), and without `backups/` with "the directory /work/backups does not exist".
 
 `-q` prints nothing on success, so a cron job's mail only arrives when something
 went wrong. Branch on the exit code, not on the text.
@@ -444,13 +446,13 @@ passphrase.` `--gitignore` adds it to `.gitignore` (`✓ Added 'd.backup' to .gi
 
 ## Troubleshooting
 
-### "Password must be at least 8 characters"
+### "Passphrase must be at least 8 characters"
 
 Every source of a new backup's passphrase — the prompt, a key file,
 `EVNX_PASSWORD` — needs 8 characters. Use a longer one: four or five unrelated words
 are easy to type and hard to guess.
 
-### "Passwords do not match" (exit 2)
+### "Passphrases do not match" (exit 2)
 
 The confirmation prompt did not match. Re-run and type both carefully. There is no
 confirmation for a key file or `EVNX_PASSWORD`.

@@ -3,13 +3,13 @@ title: "Security Model"
 section: reference
 order: 2
 publishedAt: "2026-03-10"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Deep dive into evnx cryptographic architecture: AES-256-GCM encryption, Argon2id key derivation, and defense-in-depth design principles."
 difficulty: "intermediate"
 timeToComplete: "15 minutes"
 tags: ["security", "cryptography", "encryption", "argon2", "aes-gcm", "evnx"]
 commands: ["backup", "cloud run", "restore"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - commands/backup
@@ -89,9 +89,7 @@ The entire binary structure is Base64-encoded using the standard alphabet before
 The leading version byte enables future format changes. If evnx encounters `version != 1`, it returns a clear error:
 
 ```
-Error: Unsupported backup format version: 2.
-This backup was created by a newer version of evnx.
-Please upgrade the tool and try again.
+Error: This backup uses format version 2, made by a newer evnx; this version reads format 1. Upgrade evnx to restore it.
 ```
 
 Never manually edit the binary format — always use evnx commands.
@@ -352,14 +350,14 @@ fn atomic_write(path: &str, content: &[u8]) -> Result<()> {
 ```
 ┌─────────────────────────────────────────┐
 │ Trusted:                                │
-│ • evnx binary (signed, verified)        │
+│ • evnx binary (checked: .sha256)        │
 │ • User password (entered interactively) │
 │ • OS CSPRNG (OsRng)                     │
 ├─────────────────────────────────────────┤
 │ Untrusted (protected against):          │
 │ • Backup file content (encrypted)       │
 │ • File system (permissions enforced)    │
-│ • Network (evnx is offline-only)        │
+│ • Network (backup is offline-only)      │
 ├─────────────────────────────────────────┤
 │ Out of scope:                           │
 │ • Compromised OS/kernel                 │
@@ -369,7 +367,7 @@ fn atomic_write(path: &str, content: &[u8]) -> Result<()> {
 ```
 
 <Callout type="info" title="Offline-by-design">
-evnx never phones home, uploads backups, or contacts external services. All cryptography happens locally. This reduces attack surface but means:
+`evnx backup` and `evnx restore` never phone home, upload backups, or contact any service. All cryptography happens locally. (evnx reaches the network only for commands whose job it is: `cloud`, `auth`, `org` and `vault`, `update --check`, `migrate --to github`, `scan rules add` and `update`, and `platform`.) For backups this reduces attack surface but means:
 
 - ✅ No risk of backup exfiltration via evnx
 - ❌ No cloud recovery if you lose password + backup
@@ -486,13 +484,14 @@ This would allow:
 - ✅ Multiple recipients (team key sharing)
 - ✅ Integration with existing PKI infrastructure
 
-Track progress in [GitHub issue #42](https://github.com/evnx/evnx/issues/42).
+It is not implemented in evnx 0.16.1: `evnx backup` has no `--recipient` flag. Requests go
+to the [evnx issue tracker](https://github.com/urwithajit9/evnx/issues).
 
 ---
 
 ## Troubleshooting security issues
 
-### "Wrong password or corrupt backup — decryption failed"
+### "Wrong passphrase or corrupt backup — decryption failed"
 
 **Why the vague error?**
 Distinguishing "wrong password" from "tampered file" would create a decryption oracle — an attacker could test passwords or modifications and learn which part failed.

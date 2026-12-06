@@ -3,13 +3,13 @@ title: "evnx and other env tools: direnv, dotenvx, Doppler, Infisical, 1Password
 section: reference
 order: 21
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-06"
 excerpt: "What direnv, dotenvx, Doppler, Infisical and the 1Password CLI each do, how they load and store values, where they overlap with evnx and where they do not, and how to use them together. Facts about other tools come from their official docs."
 difficulty: beginner
 timeToComplete: "15 minutes"
 tags: ["direnv", "dotenvx", "doppler", "infisical", "1password", "comparison", "migrate", "run"]
 commands: ["backup", "cloud", "convert", "migrate", "run", "scan", "spec", "spec init", "validate", "vault"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -20,7 +20,7 @@ each one is for, how it gets values into a process, and what changes if you add 
 next to it. It is not a ranking. Most of these tools do a different job from evnx, and
 several work well with it.
 
-Every evnx output below is from a real run of evnx 0.16.0 on Linux; values are fake.
+Every evnx output below is from a real run of evnx 0.16.1 on Linux; values are fake.
 Facts about the other tools come from their official documentation, linked under
 [Sources](#sources). Their products change, so check the linked page before you rely on
 a detail. For the wider map of loaders, validators and secret managers, see the blog post
@@ -223,6 +223,7 @@ Upload secrets with:
 doppler secrets set --project myapp --config dev DATABASE_URL='postgres://localhost/app'
 doppler secrets set --project myapp --config dev PORT='8080'
 doppler secrets set --project myapp --config dev API_TOKEN='<hidden>'
+! These commands pass the values as command-line arguments, which can show in `ps` and in your shell history: run them on a trusted machine.
 
 Summary:
   ✓  3 command(s) generated
@@ -292,6 +293,7 @@ Upload secrets with:
 infisical secrets set --projectId 0000-demo --env dev DATABASE_URL='postgres://localhost/app'
 infisical secrets set --projectId 0000-demo --env dev PORT='8080'
 infisical secrets set --projectId 0000-demo --env dev API_TOKEN='<hidden>'
+! These commands pass the values as command-line arguments, which can show in `ps` and in your shell history: run them on a trusted machine.
 
 Summary:
   ✓  3 command(s) generated
@@ -428,7 +430,7 @@ Official pages only. Read on 2026-12-01.
 - Doppler: [CLI overview](https://docs.doppler.com/docs/cli), [accessing secrets](https://docs.doppler.com/docs/accessing-secrets), [install the CLI](https://docs.doppler.com/docs/install-cli)
 - Infisical: [CLI overview](https://infisical.com/docs/cli/overview), [CLI install](https://infisical.com/docs/cli/install.md), [CLI reference](https://infisical.com/docs/cli/reference-agents), [repository](https://github.com/Infisical/infisical)
 - 1Password: [secrets in environment variables](https://www.1password.dev/cli/secrets-environment-variables), [`op run` reference](https://www.1password.dev/cli/reference/commands/run), [get started](https://www.1password.dev/cli/get-started)
-- evnx: `evnx run --help`, `evnx migrate --help`, `evnx validate --help`, and the runs shown above (0.16.0)
+- evnx: `evnx run --help`, `evnx migrate --help`, `evnx validate --help`, and the runs shown above (0.16.1)
 
 Related: [How .env reaches your tools](/guides/reference/how-env-reaches-your-tools),
 [Getting your secrets out](/guides/reference/getting-your-secrets-out) and the

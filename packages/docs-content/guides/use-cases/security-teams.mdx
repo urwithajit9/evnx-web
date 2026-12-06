@@ -3,13 +3,13 @@ title: "evnx for security reviewers"
 section: use-cases
 order: 24
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-06"
 excerpt: "What evnx scan finds and how, GitHub code scanning with SARIF, adopting it on an existing repo with a baseline, a policy developers cannot lower, history audits, exit codes as a CI contract, and the limits."
 difficulty: intermediate
 timeToComplete: "30 minutes"
 tags: ["security", "scan", "sarif", "baseline", "policy", "ci", "audit"]
 commands: ["doctor", "scan", "scan hook install", "scan rules list", "scan rules new", "scan rules test", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - use-cases/prevent-secret-leaks
@@ -19,7 +19,7 @@ draft: false
 This guide is for the person who has to decide whether evnx is fit for a repository,
 and then run it. It covers what the scanner finds, how to wire it into GitHub, how to
 adopt it on a repo that already has findings, and what it will not do. Every output is
-from a real run of evnx 0.16.0 on a small git repository with fake secrets built at
+from a real run of evnx 0.16.1 on a small git repository with fake secrets built at
 run time.
 
 | Question | Where |
@@ -111,6 +111,7 @@ evnx scan --format github
 ```
 
 ```text
+::error file=./.env.prod,line=1,title=Secret detected (high)::DB_PASSWORD is named like a secret (Sensitive config key: DB_PASSWORD). The value was not checked against a known key format — confirm before rotating
 ::error file=./config.py,line=1,title=Secret detected (critical)::AWS Access Key detected. Rotate it at https://console.aws.amazon.com/iam
 ::error file=./notes.txt,line=1,title=Secret detected (high)::Slack Token detected. Rotate it at https://api.slack.com/apps
 ```
@@ -123,7 +124,7 @@ A trimmed SARIF result:
   "level": "error",
   "message": { "text": "AWS Access Key detected" },
   "locations": [{ "physicalLocation": {
-    "artifactLocation": { "uri": "./config.py" },
+    "artifactLocation": { "uri": "config.py" },
     "region": { "startLine": 1 } } }],
   "partialFingerprints": { "evnxSecretV1": "./config.py::aws-access-key::#1" },
   "properties": { "confidence": "high", "severity": "critical" }
@@ -131,7 +132,10 @@ A trimmed SARIF result:
 ```
 
 The SARIF holds the rule id, location, severity and confidence, and a fingerprint that
-is a path and rule, not the secret. The run also records its `effective_config` (severity
+is a path and rule, not the secret. Since 0.16.1 the `uri` names the file from the
+project root (`config.py`, not `./config.py` or `../config.py`), however the path was
+typed, so GitHub matches results across runs; the fingerprints of a scan run at the
+root did not change. The run also records its `effective_config` (severity
 floor, disabled rules, rules digest), so a reviewer can see what settings produced it.
 
 A workflow, using GitHub's own upload action. `evnx scan` exits 1 on findings, so
@@ -149,7 +153,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Install evnx
-        run: curl -fsSL https://evnx.dev/install.sh | sh
+        run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
       - name: Scan to SARIF
         run: evnx scan --no-config --format sarif > evnx.sarif || true
       - uses: github/codeql-action/upload-sarif@v4
@@ -179,7 +183,7 @@ evnx scan --update-baseline --reason fix-later
 ```
 
 ```text
-✓ wrote .evnx/baseline.json with 2 finding(s); they are reported as known from now on
+✓ wrote .evnx/baseline.json: 2 entries (2 added, 0 removed); they are reported as known from now on
 ```
 
 The file holds a fingerprint, a rule and a file for each finding, and **never a value**.
@@ -189,8 +193,8 @@ It is safe to commit:
 {
   "schema_version": 1,
   "findings": [
-    { "rule": "aws-access-key", "file": "config.py", "added": "2026-12-01", "reason": "fix-later" },
-    { "rule": "slack-token", "file": "notes.txt", "added": "2026-12-01", "reason": "fix-later" }
+    { "rule": "aws-access-key", "file": "config.py", "added": "2026-12-06", "reason": "fix-later" },
+    { "rule": "slack-token", "file": "notes.txt", "added": "2026-12-06", "reason": "fix-later" }
   ]
 }
 ```
@@ -200,10 +204,13 @@ It is safe to commit:
 ```text
   ✓  No new secrets
 
-  4 files scanned
+  5 files scanned
+  ·  git ignores ./.env.prod — 1 finding there is not counted, because it is not committed (--include-ignored lists it)
   ·  2 known (baseline) (2 fix-later) — not counted; -v lists them
   ·  baseline .evnx/baseline.json accepts 2 findings
 ```
+
+(By now `.env.prod` is unstaged and git-ignored, so it is summarised, not counted.)
 
 Add a new key in a new file and it fails, exit 1, with only the new finding listed:
 
@@ -224,7 +231,9 @@ Add a new key in a new file and it fails, exit 1, with only the new finding list
 The summary counts known findings by reason, so a reviewer sees how much `fix-later`
 debt there is. For a single line, write `evnx:allow <rule> reason=used-in-tests` in the
 file. `--update-baseline` exits 0, so run it deliberately and review the diff to
-`.evnx/baseline.json` in the pull request that adds it.
+`.evnx/baseline.json` in the pull request that adds it. Entries name files from the
+project root, and an update on one path or with a `--severity` floor keeps the entries
+it did not re-check.
 
 <Callout type="warning" title="A baseline hides real secrets from the gate">
 `fix-later` entries are real. The baseline stops the build failing; it does not make
@@ -324,7 +333,7 @@ evnx scan hook install --pre-push
 ```
 
 ```text
-✓ .git/hooks/pre-push runs `evnx scan --history` on the commits of every push
+✓ /home/you/repo/.git/hooks/pre-push runs `evnx scan --history` on the commits of every push
 ```
 
 When a push carries a key, it is blocked:
@@ -423,7 +432,9 @@ evnx doctor
          "Read(./.env)", "Read(./.env.*)"
        (an agent allowed to run shell commands can still read it)
 …
-  1 error  ·  3 warnings  ·  1 check passed
+  1 error  ·  4 warnings  ·  1 check passed
+  →  3 issues evnx doctor --fix can repair:
+…
 ```
 
 The agent check reads agent config in the project. If it finds none, it says it checked
@@ -441,13 +452,22 @@ A `NEXT_PUBLIC_` or `VITE_` variable is shipped to the browser. `evnx validate` 
 when a secret-shaped value sits under such a prefix:
 
 ```text
-  ✗  NEXT_PUBLIC_STRIPE_SECRET holds a secret under NEXT_PUBLIC_, which Next.js ships in the browser bundle — anyone who loads the site can read it
+  ✗  NEXT_PUBLIC_STRIPE_SECRET_KEY holds a secret under NEXT_PUBLIC_, which Next.js ships in the browser bundle — anyone who loads the site can read it
      ./.env
      →  Rotate the value where it is issued, and read it on the server under a name without the public prefix
 ```
 
-It exits 1. It tests the value's shape (a provider key, a private key, a password in
-a URL), so a weak value such as `fakefake123` is reported as weak, not as public.
+It exits 1. That error tests the value's shape (a provider key, a private key, a
+password in a URL). Since 0.16.1 a secret-like name under a public prefix is also a
+warning whatever its value, because the real value will ship once someone sets it:
+
+```text
+  !  NEXT_PUBLIC_API_SECRET is named like a secret under NEXT_PUBLIC_, which Next.js ships in the browser bundle — whatever value it gets, anyone who loads the site can read it
+```
+
+The warning has its own type, `public_secret_name`, so `--ignore public_secret_name`
+turns it off without hiding the `public_secret` error. Publishable, public, anon and
+site keys are left alone.
 
 ---
 

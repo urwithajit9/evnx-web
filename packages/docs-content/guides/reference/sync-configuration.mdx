@@ -3,13 +3,13 @@ section: "reference"
 order: 5
 title: "Sync Configuration Reference"
 publishedAt: "2026-03-06"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Configuring evnx sync: the placeholder JSON file (patterns, default, allow_actual), naming policy, environment variables and exit codes."
 difficulty: "advanced"
 timeToComplete: "25 minutes"
 tags: ["sync", "reference", "configuration", "json-schema", "advanced"]
-commands: ["scan", "sync"]
-evnxVersion: "0.15.0"
+commands: ["history", "scan", "sync"]
+evnxVersion: "0.16.1"
 prerequisites:
   - commands/sync
   - getting-started/sync-basic
@@ -76,7 +76,7 @@ Error: tc.json has a key evnx does not read: `allow_actaul` (did you mean `allow
   Accepted keys: $schema, description, patterns, default, allow_actual, naming_convention.
   Nothing was written: a misspelt key would leave the setting it names off.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Exit `2`, nothing written. The same goes for a file that is missing, is not valid JSON,
@@ -164,6 +164,8 @@ Error: tc5.json declares a placeholder pattern that is not a valid regular expre
         ^
 error: unclosed group
   Nothing was written. Fix the pattern, or remove it.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ---
@@ -215,7 +217,7 @@ Error: `allow_actual` would copy a real credential into .env.example, which is a
   `allow_actual` is for configuration whose real value is the useful example — APP_NAME, LOG_LEVEL, ENVIRONMENT.
   Remove these keys from it and they will be written as placeholders.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 <Callout type="info" title="Real values are audited (v0.11.0+)">
@@ -255,8 +257,6 @@ typo cannot sit unnoticed:
 ```text
   config    .evnx.toml
 Error: .evnx.toml [sync] naming_policy: unknown naming policy 'strict' — expected one of: warn, error, ignore
-
-No verdict: evnx did not finish. This is not a clean result.
 ```
 
 The policy covers the names sync would **write**: names new to the template, or every
@@ -305,6 +305,13 @@ interrupted run leaves the old file intact rather than half a new one.
 - An existing file keeps the mode you gave it.
 - A symlink is written through to its target, and the link stays. The run says so:
   `· wrote through .env.example -> real/tmpl`.
+- **v0.16.1**: the `.env` that sync changes is kept as `.env.bak` first and recorded for
+  `evnx history`, so `evnx undo .env` reverts only that change. A file with Windows line
+  endings keeps them.
+- **v0.16.1**: a read-only env file is refused before anything is written:
+  `Error: .env is read-only, so nothing was changed` (exit `2`).
+- **v0.16.1**: reverse sync fills a `# NAME=` placeholder where it stands; only the other
+  names go under `# Added by evnx sync`.
 
 ---
 
@@ -314,7 +321,8 @@ interrupted run leaves the old file intact rather than half a new one.
 |------|---------|---------------|
 | `0` | Done | Sync wrote or had nothing to write; a `--dry-run`; under `--check`, the files are in sync |
 | `1` | Out of sync | `--check` only. The message names the command that fixes each side |
-| `2` | No verdict | A missing source file (`.env` forward, `.env.example` reverse) or an unparseable one; a template config that is missing, not JSON, holds an unknown key or an invalid pattern; an invalid `[sync] naming_policy`; `--naming-policy error` refusing a name; a credential in `allow_actual`; under `--check`, nothing to compare or an empty `.env` |
+| `2` | No verdict | A missing source file (`.env` forward, `.env.example` reverse) or an unparseable one; a template config that is missing, not JSON, holds an unknown key or an invalid pattern; an invalid `[sync] naming_policy`; `--naming-policy error` refusing a name; a credential in `allow_actual`; a read-only env file; under `--check`, nothing to compare or an empty `.env` |
+| `4` | Needs `--yes` | A change that asks first (`--prune` removing names) with no terminal and no `--yes` |
 
 An error is an `Error:` line on stderr, then the line every evnx command ends a run
 without a verdict with:
@@ -322,7 +330,7 @@ without a verdict with:
 ```text
 Error: Failed to parse placeholder config as JSON: key must be a string at line 1 column 2
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ---

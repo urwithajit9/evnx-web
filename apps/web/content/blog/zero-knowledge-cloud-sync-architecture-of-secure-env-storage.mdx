@@ -310,9 +310,12 @@ Security is not a product; it's a process. Moving to a zero-knowledge architectu
 <Step number={2} title="Initialize your project">
   ```bash
   evnx auth login
-  evnx vault create myapp --env production
+  evnx vault create myapp --environment production
   evnx cloud push --vault myapp/production
   ```
+
+  Updated for evnx 0.16.1: this step said `--env production`, which evnx 0.15.0 renamed to
+  `--environment`.
 
   <TerminalOutput>
   ✔ Authenticated with evnx cloud

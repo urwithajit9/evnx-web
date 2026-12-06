@@ -3,13 +3,13 @@ title: "evnx align"
 section: commands
 order: 22
 publishedAt: "2026-11-17" # TODO(release): set to the date evnx-web #60 merges. 2026-11-17 is a placeholder the build needs
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-05"
 excerpt: "Reference for evnx align: give every .env the sections, comments and key order of your template, keep each file's values byte for byte, and gate CI on drift with --check."
 difficulty: beginner
 timeToComplete: "5 minutes"
 tags: ["align", "layout", "reference", "cli", "env"]
-commands: ["align", "diff", "doctor", "history", "init", "parse", "spec", "sync", "undo"]
-evnxVersion: "0.15.0"
+commands: ["add", "align", "diff", "doctor", "history", "init", "parse", "set", "spec", "sync", "undo", "validate"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -42,6 +42,7 @@ evnx align [OPTIONS]
 | `--check` | off | Report the verdict through the [exit code](#exit-codes); writes nothing. Wins over `--dry-run` if both are given |
 | `--format <FMT>` | `pretty` | `pretty` or `json`, in any mode. See [JSON output](#machine-readable-output) |
 | `--json` | off | The same as `--format json` |
+| `--skip-without-env` | off | **v0.16.1** — with no env file, say so and exit `0` instead of `2`. For pre-commit hooks; not for CI. See [As a pre-commit hook](#as-a-pre-commit-hook) |
 | `--no-backup` | off | Keep no `.bak` copy of a file before replacing it. Without it, each change is listed by [`evnx history`](/guides/commands/history) and put back by [`evnx undo`](/guides/commands/undo). See [How files are written](#how-files-are-written) |
 | `-v`, `--verbose` | off | Accepted, but `align` prints the same either way |
 | `-q`, `--quiet` | off | Print nothing on success; drift, warnings and errors still print |
@@ -53,6 +54,8 @@ template each file follows, as every evnx command does (always with `-v`, never 
 ```text
   files     .env.staging ↔ .env.staging.example  (template matched to --env-name staging)
 ```
+
+The `files` lines are left out of the samples below.
 
 ---
 
@@ -185,11 +188,22 @@ absent key:
 | `evnx sync --check`, `evnx diff` | Report the key as missing | Report nothing |
 | `evnx sync --direction reverse` | Fills in the template's value | Never fills it |
 
-To give the key a value, uncomment the line and fill it in, or run
-`evnx sync --direction reverse`, which adds the template's value at the end of the file, and
-then align again. `align` drops the placeholder once the key has a value. Sync's
-`# Added by evnx sync` line sits directly above the key, so it is kept as your comment until
-you delete it.
+To give the key a value, uncomment the line and fill it in, or let evnx do it.
+**v0.16.1**: [`evnx set KEY=…`](/guides/commands/set),
+[`evnx sync --direction reverse`](/guides/commands/sync) (with the template's value),
+[`evnx add`](/guides/commands/add) and `evnx validate --fix` fill the `# KEY=` line where it
+stands, so the file stays aligned and no second `align` is needed:
+
+```console
+$ evnx set REDIS_URL=redis://localhost:6379
+✓ ./.env: REDIS_URL  added: redis://localhost:6379
+  backup ./.env.bak   undo: evnx undo .env
+$ evnx align --check
+./.env  already aligned
+```
+
+Before 0.16.1 they added the key at the end of the file and left the placeholder, and a
+second `align` moved it into place.
 
 Only exactly `# KEY=`, for a key the template has, is treated as a placeholder.
 `# KEY=old-value` is an ordinary comment, and it is kept.
@@ -228,7 +242,8 @@ API_URL=https://example.test
 | To see what that would do | `evnx align --env .env --dry-run` | never |
 | To find keys with no value | [`evnx sync --check`](/guides/commands/sync) | a name is in one file and not the other |
 | Every environment in one layout | `evnx align --env .env.development --env .env.test` | never (it writes) |
-| A CI gate or a pre-commit hook | `evnx align --env-name production --check` | a file is out of alignment |
+| A CI gate | `evnx align --env-name production --check` | a file is out of alignment |
+| A pre-commit hook | The [`evnx-align` hook](#as-a-pre-commit-hook), which runs `evnx align --check --skip-without-env` | `.env` is out of alignment |
 
 ---
 
@@ -238,14 +253,14 @@ API_URL=https://example.test
 |------|---------|
 | `0` | Done: files written, already aligned, a `--dry-run` preview (whatever it found), or `--check` with every file aligned |
 | `1` | **Under `--check` only**: a file is out of alignment. A missing key whose placeholder is in place is not: that is a matter for `evnx sync --check` |
-| `2` | **No verdict.** A file is missing or is [refused](#what-it-refuses), or the same file was named twice |
+| `2` | **No verdict.** A file is missing (exit `0` with `--skip-without-env`) or is [refused](#what-it-refuses), or the same file was named twice |
 
 An exit `2` writes nothing and ends with a line beginning `No verdict:`, so a log cannot be
 mistaken for a clean run (an unknown flag, which the parser rejects before `align` starts,
 prints usage instead):
 
 ```text
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ---
@@ -258,8 +273,8 @@ evnx align --env .env.development --dry-run
 
 ```text
 ./.env.development  would change
+    moved  JWT_SECRET  line 3 → 15
     moved  DB_PORT  line 5 → 9
-    moved  DB_HOST  line 7 → 7
     missing  REDIS_URL  line 12 (written as # REDIS_URL=)
     extra  LOCAL_DEBUG  line 6 → 18  (kept under "Environment-specific settings")
     kept   2 comment lines found only in this file
@@ -269,8 +284,10 @@ evnx align --env .env.development --dry-run
 The report is names and line numbers, not a diff, because a diff of a `.env` would print
 its values.
 
-`moved` lists the keys whose order relative to the others changes, which is why a key can
-read `line 7 → 7`. Keys that only shift because something moved around them are not listed.
+`moved` lists the keys whose order relative to the others changes. A key that only shifts
+because something moved around it is not listed, and a key that keeps its line is never
+listed. Before **v0.16.1** the list could miss a key that moved and name one that did not
+(`moved DB_HOST line 7 → 7`); the aligned file and `--check` were already right.
 
 ---
 
@@ -284,8 +301,8 @@ evnx align --env .env.development --check
 
 ```text
 ./.env.development  out of alignment
+    moved  JWT_SECRET  line 3 → 15
     moved  DB_PORT  line 5 → 9
-    moved  DB_HOST  line 7 → 7
     missing  REDIS_URL  line 12 (written as # REDIS_URL=)
     extra  LOCAL_DEBUG  line 6 → 18  (kept under "Environment-specific settings")
     kept   2 comment lines found only in this file
@@ -308,7 +325,7 @@ evnx align --env .env.development --check --format json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "schema_version": 1,
   "mode": "check",
   "aligned": false,
@@ -318,8 +335,8 @@ evnx align --env .env.development --check --format json
       "template": "./.env.example",
       "status": "out-of-alignment",
       "moved": [
-        { "key": "DB_PORT", "from_line": 5, "to_line": 9 },
-        { "key": "DB_HOST", "from_line": 7, "to_line": 7 }
+        { "key": "JWT_SECRET", "from_line": 3, "to_line": 15 },
+        { "key": "DB_PORT", "from_line": 5, "to_line": 9 }
       ],
       "missing": [
         { "key": "REDIS_URL", "line": 12 }
@@ -343,7 +360,39 @@ evnx align --env .env.development --check --format json
 | `backup` | The `.bak` kept before this file was replaced, or `null` |
 
 On exit `2` stdout is empty and the error is on stderr, so branch on the exit code before
-reading the report.
+reading the report. With `--skip-without-env` and no file, stdout holds
+`{"run": …, "skipped": true, "reason": "…"}` (**v0.16.1**).
+
+---
+
+## As a pre-commit hook
+
+**v0.16.1**. The evnx repository ships an `evnx-align` hook. It runs
+`evnx align --check --skip-without-env` when a `.env` file is staged: it writes nothing,
+and fails the commit when `.env` is out of the template's order. Run `evnx align` to fix it.
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://github.com/urwithajit9/evnx
+    rev: v0.16.1
+    hooks:
+      - id: evnx-align
+```
+
+A fresh clone has a template and no `.env`. Without `--skip-without-env` that is exit `2`
+and blocks the first commit; with it, evnx says it skipped and exits `0`:
+
+```console
+$ evnx align --check --skip-without-env
+· ./.env does not exist — nothing to check, skipped
+```
+
+The line goes to stderr, and `-q` hides it. Keep plain `--check` in CI, where a missing file
+must stay exit `2`.
+
+A project made by `evnx init` passes the hook from the start: from 0.16.1 the `.env` that
+`init` writes carries the template's comment lines.
 
 ---
 
@@ -378,6 +427,25 @@ other key.
 ```text
 Error: nothing was aligned and no file was written:
   ./.env: line 1: this comment also appears in the template, and this file has 2 copies of it to the template's 1, so which one is this file's own cannot be decided; edit or remove a copy
+```
+
+### A move that breaks a `${VAR}` reference
+
+**v0.16.1**. Moving a key below another key whose value uses it would leave a file that
+`get`, `run` and `validate` cannot read. Here the template has only
+`URL=http://${HOST}/x`, and `.env` has `HOST=db` above it, so `HOST` would go to the end:
+
+```text
+Error: nothing was aligned and no file was written:
+  ./.env: aligning would put HOST below URL, whose value uses ${HOST}, so URL could no longer be read; put HOST above URL in the template, or write the value without it
+```
+
+### A read-only file
+
+**v0.16.1**. A file with no write bit is refused before anything is written:
+
+```text
+Error: ./.env is read-only, so nothing was changed
 ```
 
 ### Mixed line endings
@@ -436,12 +504,17 @@ are the same file are refused the same way.
 A write names the backup and the way back:
 
 ```text
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
 ./.env  aligned
-    moved  DB_HOST  line 3 → 4
-    missing  REDIS_URL  line 8 (written as # REDIS_URL=)
+    moved  DB_PORT  line 2 → 6
+    moved  DB_HOST  line 3 → 5
+    missing  REDIS_URL  line 9 (written as # REDIS_URL=)
     backup  ./.env.bak   undo: evnx undo .env
 ✓ Aligned 1 of 1 file to ./.env.example
 ```
+
+That run used the template above and a `.env` of `JWT_SECRET=dev`, `DB_PORT=5433` and
+`DB_HOST=db`, in that order, in a git repository without a `.gitignore`.
 
 [`evnx history`](/guides/commands/history) lists every copy evnx has kept, which command made it
 and when, and [`evnx undo .env`](/guides/commands/undo) puts the file back as it was before the
@@ -506,7 +579,7 @@ Error: .env.staging does not exist
 Available: production
 ```
 
-Exit `2`, before anything is read, ending `No verdict: evnx did not run.`
+Exit `2`, before anything is read, ending `No verdict: evnx did not run. This is not a clean result.`
 
 ### A comment appeared twice
 

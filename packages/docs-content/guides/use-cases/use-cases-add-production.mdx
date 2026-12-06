@@ -3,13 +3,13 @@ section: "use-cases"
 order: 2
 title: "Production Use Cases — Real-World `evnx add` Workflows"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Explore real production scenarios where `evnx add` solves environment variable management challenges — with before/after comparisons showing manual friction vs. evnx efficiency."
 difficulty: "intermediate"
 timeToComplete: "12 minutes"
 tags: ["add", "use-cases", "production", "workflow", "best-practices"]
 commands: ["add", "add blueprint", "add custom", "add framework", "add service", "init", "scan", "validate"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - getting-started/add-basic
@@ -31,11 +31,11 @@ This guide shows how `evnx add` solves real production challenges:
 ## Why this matters
 
 Environment variable management seems simple until you're:
-- 🔄 Adding Redis to a Django app that already has PostgreSQL
-- 👥 Onboarding 5 new developers to a microservice architecture
-- 🔐 Integrating Stripe, Sentry, and Auth0 without leaking secrets
-- 🚦 Rolling out feature flags across staging and production
-- 🧩 Composing variables from multiple frameworks in a monorepo
+- Adding Redis to a Django app that already has PostgreSQL
+- Onboarding 5 new developers to a microservice architecture
+- Integrating Stripe, Sentry, and Auth0 without leaking secrets
+- Rolling out feature flags across staging and production
+- Composing variables from multiple frameworks in a monorepo
 
 **Without tooling**, these scenarios involve manual editing, copy-paste errors, inconsistent formatting, and security risks.
 
@@ -45,10 +45,10 @@ Environment variable management seems simple until you're:
 
 ## Use Case 1: Adding a New Database to an Existing Project
 
-### 🎯 Scenario
+### Scenario
 Your team is adding Redis caching to a production Django app that already uses PostgreSQL.
 
-### ❌ Without `evnx add` (Manual Approach)
+### Without `evnx add` (Manual Approach)
 
 ```bash
 # 1. Open .env.example in editor
@@ -66,13 +66,13 @@ REDIS_DB=0
 ```
 
 **Pain points:**
-- 🚫 No validation of variable names or required fields
-- 🚫 Easy to overwrite existing vars by accident
-- 🚫 Inconsistent formatting breaks team conventions
-- 🚫 No documentation for what each variable does
-- 🚫 `.env` updates forgotten → runtime errors in staging
+- No validation of variable names or required fields
+- Easy to overwrite existing vars by accident
+- Inconsistent formatting breaks team conventions
+- No documentation for what each variable does
+- `.env` updates forgotten → runtime errors in staging
 
-### ✅ With `evnx add`
+### With `evnx add`
 
 ```console
 $ evnx add service redis
@@ -85,16 +85,17 @@ Preview:
   • service ×5
   Categories: Cache
 Add these 5 variables to .env.example and .env? yes
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
   ✓ added 5 variable(s) to [vars] in .evnx.toml
 ✓ Added 5 variables for Redis
 ```
 
 **Benefits:**
-- ✅ Variable names validated against schema
-- ✅ Existing `DATABASE_URL` preserved automatically
-- ✅ Consistent `# ── Cache ──` section header, as `evnx init` writes
-- ✅ `.env` gets the variables with placeholder values, which `evnx validate` then names
-- ✅ Team members see documentation via `evnx validate`
+- Variable names validated against schema
+- Existing `DATABASE_URL` preserved automatically
+- Consistent `# ── Cache ──` section header, as `evnx init` writes
+- `.env` gets the variables with placeholder values, which `evnx validate` then names
+- Team members see documentation via `evnx validate`
 
 <Callout type="success" title="Time saved: ~15 minutes + zero risk of config drift">
 What used to require manual editing, cross-referencing docs, and peer review now takes one command with built-in safety checks.
@@ -104,10 +105,10 @@ What used to require manual editing, cross-referencing docs, and peer review now
 
 ## Use Case 2: Onboarding New Developers Consistently
 
-### 🎯 Scenario
+### Scenario
 A new developer joins the team. They clone the repo and need to set up their local environment with 20+ variables across PostgreSQL, Stripe, and Auth0.
 
-### ❌ Without `evnx add` (Manual Approach)
+### Without `evnx add` (Manual Approach)
 
 ```bash
 # New developer workflow:
@@ -127,13 +128,13 @@ cp .env.example .env  # Hope this file exists and is current
 ```
 
 **Pain points:**
-- 🚫 `.env.example` may be outdated or incomplete
-- 🚫 No guidance on which variables are required vs optional
-- 🚫 New hires waste hours on setup instead of coding
-- 🚫 Senior devs distracted by repetitive setup questions
-- 🚫 Inconsistent local environments → "works on my machine" bugs
+- `.env.example` may be outdated or incomplete
+- No guidance on which variables are required vs optional
+- New hires waste hours on setup instead of coding
+- Senior devs distracted by repetitive setup questions
+- Inconsistent local environments → "works on my machine" bugs
 
-### ✅ With `evnx add`
+### With `evnx add`
 
 ```bash
 #!/bin/bash
@@ -147,12 +148,15 @@ A new developer runs it in a fresh clone:
 
 ```console
 $ ./setup-env.sh
-✓ Created .gitignore with .env*, !.env.example, !.env.sample, !.env.template
+✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Created .env from .env.example
 ✓ Added 25 variables from blueprint 'Django Secure (Django + Postgres + Celery)'
 ✓ Added 3 variables for Stripe
-✓ Added 2 custom variables
+✓ Added 2 custom variables to .env
 ```
+
+(Status lines only; each `add` also prints its next steps.) From the second `add` on,
+the previous `.env` is kept as `.env.bak`, so `evnx undo .env` takes back the last one.
 
 The script is safe to run again: names already there are skipped, and values
 the developer has filled in `.env` are never replaced.
@@ -161,18 +165,18 @@ the developer has filled in `.env` are never replaced.
 $ ./setup-env.sh
 · Nothing to add: 25 variables from blueprint 'Django Secure (Django + Postgres + Celery)' already in .env.example
 · Nothing to add: 3 variables for Stripe already in .env.example
-· Nothing to add: 2 custom variables already in .env.example
+· Nothing to add: 2 custom variables already in .env
 ```
 
 Then they fill in real values in `.env`, and `evnx validate` lists what is
 still a placeholder.
 
 **Benefits:**
-- ✅ New hires productive in minutes, not hours
-- ✅ `.env.example` always complete and schema-validated
-- ✅ `evnx validate` catches missing vars before runtime
-- ✅ Senior devs focus on code, not environment troubleshooting
-- ✅ Consistent local setups reduce "works on my machine" issues
+- New hires productive in minutes, not hours
+- `.env.example` always complete and schema-validated
+- `evnx validate` catches missing vars before runtime
+- Senior devs focus on code, not environment troubleshooting
+- Consistent local setups reduce "works on my machine" issues
 
 <Callout type="info" title="Pro tip: Commit your setup script">
 Add `scripts/setup-env.sh` to your repo so onboarding is one command: `./scripts/setup-env.sh`. Document it in `CONTRIBUTING.md`.
@@ -182,10 +186,10 @@ Add `scripts/setup-env.sh` to your repo so onboarding is one command: `./scripts
 
 ## Use Case 3: Adding Third-Party Integrations Safely
 
-### 🎯 Scenario
+### Scenario
 Your app needs to integrate Stripe for payments. You must add 8+ Stripe variables without exposing live API keys in version control.
 
-### ❌ Without `evnx add` (Manual Approach)
+### Without `evnx add` (Manual Approach)
 
 ```bash
 # Developer manually adds to .env.example:
@@ -203,12 +207,12 @@ STRIPE_WEBHOOK_SECRET=whsec_xxx
 ```
 
 **Pain points:**
-- 🚫 High risk of secret leakage during manual entry
-- 🚫 No schema validation → typos cause runtime errors
-- 🚫 Team debates naming conventions in PR reviews
-- 🚫 Security audits flag manually-managed env files
+- High risk of secret leakage during manual entry
+- No schema validation → typos cause runtime errors
+- Team debates naming conventions in PR reviews
+- Security audits flag manually-managed env files
 
-### ✅ With `evnx add`
+### With `evnx add`
 
 ```console
 $ evnx add service stripe
@@ -221,6 +225,7 @@ Preview:
   • service ×3
   Categories: Payments
 Add these 3 variables to .env.example and .env? yes
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
   ✓ added 3 variable(s) to [vars] in .evnx.toml
 ✓ Added 3 variables for Stripe
 ```
@@ -240,11 +245,11 @@ placeholders. Run `evnx scan` before committing to check for anything that
 looks like a live key.
 
 **Benefits:**
-- ✅ Schema provides safe placeholder values (never real secrets)
-- ✅ Variable names and requirements validated upfront
-- ✅ `evnx scan` audits for accidental secret commits
-- ✅ Descriptions in schema document each variable's purpose
-- ✅ Consistent naming enforced by schema, not human memory
+- Schema provides safe placeholder values (never real secrets)
+- Variable names and requirements validated upfront
+- `evnx scan` audits for accidental secret commits
+- Descriptions in schema document each variable's purpose
+- Consistent naming enforced by schema, not human memory
 
 <Callout type="danger" title="Security reminder">
 `evnx add` only adds placeholder values to `.env.example`. Real credentials belong in `.env` (gitignored) or your secrets manager. Never bypass this flow.
@@ -254,10 +259,10 @@ looks like a live key.
 
 ## Use Case 4: Managing Feature Flags Across Environments
 
-### 🎯 Scenario
+### Scenario
 Your team uses feature flags to roll out experiments. You need to add new flags to `.env.example` without disrupting existing staging/production configs.
 
-### ❌ Without `evnx add` (Manual Approach)
+### Without `evnx add` (Manual Approach)
 
 ```bash
 # Add new feature flag manually:
@@ -272,18 +277,18 @@ echo "FEATURE_NEW_CHECKOUT=true" >> .env.example
 ```
 
 **Pain points:**
-- 🚫 Inconsistent flag documentation → confusion about purpose
-- 🚫 Missing vars in `.env` cause deployment failures
-- 🚫 No categorization → hard to audit experimental flags
-- 🚫 Git merge conflicts on `.env.example` during parallel work
+- Inconsistent flag documentation → confusion about purpose
+- Missing vars in `.env` cause deployment failures
+- No categorization → hard to audit experimental flags
+- Git merge conflicts on `.env.example` during parallel work
 
-### ✅ With `evnx add`
+### With `evnx add`
 
 ```console
 $ evnx add custom FEATURE_NEW_CHECKOUT=true --desc "Enable new checkout flow for A/B test" --category application --yes
   config    .evnx.toml
   ✓ added 1 variable(s) to [vars] in .evnx.toml
-✓ Added 1 custom variable
+✓ Added 1 custom variable to .env
 ```
 
 ```env
@@ -300,10 +305,10 @@ The categories are Application, Security, Database, Authentication, Service
 and Other. `--required` marks a variable `(required)` in the same comment.
 
 **Benefits:**
-- ✅ Required variables marked `(required)` in their comment
-- ✅ Category metadata enables filtering and auditing
-- ✅ Descriptions document flag purpose directly in config
-- ✅ Section headers reduce git merge conflicts
+- Required variables marked `(required)` in their comment
+- Category metadata enables filtering and auditing
+- Descriptions document flag purpose directly in config
+- Section headers reduce git merge conflicts
 
 <Callout type="warning">
 **`evnx validate --category` does not exist**, and neither does
@@ -320,10 +325,10 @@ Use `evnx add custom` for experimental flags, then promote to schema-defined ser
 
 ## Use Case 5: Scaling to Microservices or Monorepos
 
-### 🎯 Scenario
+### Scenario
 Your monorepo has 3 services (API, Worker, Frontend). Each needs its own environment variables, but some (like `DATABASE_URL`) are shared.
 
-### ❌ Without `evnx add` (Manual Approach)
+### Without `evnx add` (Manual Approach)
 
 ```bash
 # Manually manage env files per service:
@@ -339,12 +344,12 @@ Your monorepo has 3 services (API, Worker, Frontend). Each needs its own environ
 ```
 
 **Pain points:**
-- 🚫 Configuration drift between services
-- 🚫 No dependency validation between service configs
-- 🚫 Onboarding scales linearly (bad) with service count
-- 🚫 CI/CD scripts become fragile copy-paste templates
+- Configuration drift between services
+- No dependency validation between service configs
+- Onboarding scales linearly (bad) with service count
+- CI/CD scripts become fragile copy-paste templates
 
-### ✅ With `evnx add`
+### With `evnx add`
 
 ```bash
 # Use path flag to target each service directory
@@ -365,11 +370,11 @@ done
 ```
 
 **Benefits:**
-- ✅ `--dir` flag enables precise targeting in monorepos
-- ✅ Blueprints ensure shared config stays synchronized
-- ✅ One `evnx validate` per service folder catches issues in each
-- ✅ Schema-driven approach scales: add service = one command
-- ✅ Conflict detection prevents accidental overwrites across services
+- `--dir` flag enables precise targeting in monorepos
+- Blueprints ensure shared config stays synchronized
+- One `evnx validate` per service folder catches issues in each
+- Schema-driven approach scales: add service = one command
+- Conflict detection prevents accidental overwrites across services
 
 <Callout type="success" title="Scale without complexity">
 What required custom scripts and manual coordination now works with composable, schema-driven commands. Add a fourth service? Just run the same `evnx add` commands.

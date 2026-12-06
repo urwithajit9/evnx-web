@@ -21,9 +21,12 @@ Vercel dashboard and your local `.env.development` quietly went stale.
 evnx 0.14.0 adds two commands that talk to Vercel directly:
 
 ```bash
-evnx platform diff --to vercel --env-name development   # what differs, never the values
+evnx platform diff --to vercel --target development     # what differs, never the values
 evnx platform pull --to vercel                          # bring Vercel's readable values down
 ```
+
+Updated for evnx 0.16.1: the first line said `--env-name development`. evnx 0.15.0 renamed
+that flag to `--target`, and `--env-name` there now exits 2 and names it.
 
 `push` comes in the next phase. This post covers the read-only half: how we
 designed it, the live test that changed that design before any code existed,

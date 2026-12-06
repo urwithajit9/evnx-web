@@ -37,10 +37,14 @@ What happens:
 4. `npm start` runs with the merged set in its environment. `--include` and `--exclude`
    apply to the merged result.
 
+<Callout type="info" title="Updated for evnx 0.16.1">
+The commands below use `--env`. This post first wrote `--file`, which evnx 0.15.0 renamed to `--env`; `--file` now exits 2 and names the new flag.
+</Callout>
+
 `cloud pull` does the same and writes the merged `.env`:
 
 ```bash
-evnx cloud pull --vault acme/shared --vault acme/prod --file .env
+evnx cloud pull --vault acme/shared --vault acme/prod --env .env
 ```
 
 ## The interesting decision: a key in both vaults
@@ -92,7 +96,7 @@ accident.
 - **One vault behaves exactly as before.** Same output, same files.
 - **`--version` is refused with several vaults.** A version number belongs to one vault,
   and "version 7 of both" means nothing.
-- **A merged pull writes `.env`** unless you pass `--file`. It doesn't use the
+- **A merged pull writes `.env`** unless you pass `--env`. It doesn't use the
   directory's `cloud link` binding, which names a single vault, and comments from the
   source vaults aren't carried into the merged file.
 - **`--allow-override` with one vault** prints a warning that it has no effect, rather

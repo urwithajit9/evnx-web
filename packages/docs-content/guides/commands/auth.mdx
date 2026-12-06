@@ -160,6 +160,18 @@ an [API token](#api-tokens-for-ci) in `EVNX_TOKEN` instead; `evnx auth login --h
 says so since 0.10.17.
 </Callout>
 
+### With no terminal
+
+**v0.16.1**: `login` with no terminal and no `--email` says what to pass instead of
+`IO error: not a terminal`, and exits `2` before any request:
+
+```text
+Error: no terminal to ask for the email address: pass --email, with the master password on --password-stdin
+  In CI, use a token instead: `evnx auth token create`, then set EVNX_TOKEN.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
+```
+
 ### When sign-in is refused
 
 Two limits protect an account, both per email address:
@@ -473,7 +485,7 @@ out when signed out). `evnx cloud status --check` does the same for the cloud co
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "server": "https://api.evnx.dev",
   "signed_in": false
 }

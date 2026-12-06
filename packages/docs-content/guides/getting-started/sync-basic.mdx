@@ -3,13 +3,13 @@ section: "getting-started"
 order: 5
 title: "Sync Basics — Keep .env Files in Sync"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "Learn how to use evnx sync to keep your .env and .env.example files synchronized. Perfect for beginners."
 difficulty: "beginner"
 timeToComplete: "10 minutes"
 tags: ["sync", "tutorial", "beginner", "env", "template"]
-commands: ["add custom", "doctor", "set", "sync", "validate"]
-evnxVersion: "0.10.18"
+commands: ["add custom", "align", "doctor", "set", "sync", "validate"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - getting-started/quick-start
@@ -24,6 +24,8 @@ In this tutorial, you'll learn how to use `evnx sync` to:
 - Check the two files are in step
 </Callout>
 
+Every output on this page is from evnx 0.16.1 (colours removed, the closing `Docs:` line left out).
+
 ---
 
 ## What is sync and why use it?
@@ -34,7 +36,8 @@ When working on a project with a team, everyone needs the same environment varia
 - **`.env.example`**: the team template with placeholder values (commit this!)
 
 `evnx sync` keeps the two consistent by variable **name**. It only adds: it never removes a
-variable or changes a value already there.
+variable or changes a value already there. Before it changes `.env`, it keeps a copy as
+`.env.bak` (**v0.16.1+**), so `evnx undo .env` reverts the last change.
 
 <Callout type="danger" title="Security first">
 Never commit `.env` to version control. Use placeholders in `.env.example`; sync writes
@@ -73,7 +76,14 @@ Add these to .env.example?:
 Press Enter for placeholders, and answer `n` to the optional comment:
 
 ```text
+Add a comment explaining these variables? no
 ✓ Updated .env.example (+2 variables)
+
+Next steps:
+  1. Review .env.example to ensure no secrets were added
+  2. Check it holds no real value: evnx scan .env.example
+  3. Commit .env.example to Git (never commit .env)
+  4. Share .env with your team: evnx cloud push
 ```
 
 **Result:**
@@ -83,8 +93,11 @@ APP_NAME=YOUR_VALUE_HERE
 
 # Synced from .env
 NEW_API_KEY=YOUR_KEY_HERE
-FEATURE_BETA=YOUR_VALUE_HERE
+FEATURE_BETA=false
 ```
+
+`FEATURE_BETA=true` in `.env` became `false` in the template: a switch gets a safe
+default, not a placeholder.
 
 ### Reverse sync (`.env.example` → `.env`)
 
@@ -109,9 +122,12 @@ template's value as the default:
 ```text
 Add to .env?: Yes, prompt me for real values
 Value for FEATURE_FLAG [true]: false
-Value for ANALYTICS_KEY [YOUR_KEY_HERE]: ak_live_123
+Value for ANALYTICS_KEY [YOUR_KEY_HERE]: ak_test_123
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
 ✓ Added 2 variables to .env
 ```
+
+The `.gitignore` line appears once, the first time evnx keeps a `.bak` in a git repository.
 
 **Result:**
 
@@ -120,8 +136,12 @@ APP_NAME=shop
 
 # Added by evnx sync
 FEATURE_FLAG=false
-ANALYTICS_KEY=ak_live_123
+ANALYTICS_KEY=ak_test_123
 ```
+
+When `.env` has a `# NAME=` placeholder line for a missing name (the line `evnx align`
+writes), reverse sync fills that line where it stands (**v0.16.1+**); only the other names
+go under `# Added by evnx sync`.
 
 <Callout type="tip" title="Quick decision guide">
 - Added variables to your `.env`? → `evnx sync` (forward)
@@ -191,6 +211,10 @@ evnx sync --direction reverse
 · .env not found, creating from .env.example
 ✓ Created .env
 ! Replace placeholder values with real credentials!
+
+Next steps:
+  1. Edit .env and replace placeholder values with real credentials
+  2. Never commit .env to version control
 ```
 
 The new `.env` holds the template's values and is readable by you only (`0600`).
@@ -202,6 +226,8 @@ evnx validate
 ```
 
 ```text
+  evnx validate  Check environment configuration
+
   ✗  APP_NAME looks like a placeholder
      ./.env
 
@@ -210,6 +236,11 @@ evnx validate
      →  Get from Stripe Dashboard
 
   2 errors
+
+Next steps:
+  1. Review and fix the errors above
+  2. Fill in the placeholder values: evnx set --fill
+…
 ```
 
 **Step 3: fill in the real values**
@@ -230,6 +261,8 @@ evnx validate
 ```
 
 ```text
+  evnx validate  Check environment configuration
+
 ✓ All required variables present
 ✓ All checks passed
 ```
@@ -253,11 +286,21 @@ evnx sync --dry-run
 ```
 
 ```text
+  evnx sync  .env ↔ .env.example  (forward)
+
+
+┌─ Variables to Add ───────────────────────────────────────────────────────────┐
+│ Found 2 variables in .env missing from .env.example:                         │
+│   • NEW_API_KEY                                                              │
+│   • FEATURE_BETA                                                             │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+
 Preview:
 Target: .env.example (action: Add)
 
   · NEW_API_KEY = YOUR_KEY_HERE
-  · FEATURE_BETA = YOUR_VALUE_HERE
+  · FEATURE_BETA = false
 
 (dry-run: no files were modified)
 ```
@@ -310,7 +353,7 @@ If other users can read your `.env`, sync says so:
 
 ```text
 ! .env is readable by other users (mode 644)
-     →  chmod 600 .env
+     →  chmod 600 .env   (or evnx doctor --fix, for every env file)
 ```
 
 Fix it, for every env file in the project:
@@ -319,7 +362,8 @@ Fix it, for every env file in the project:
 evnx doctor --fix
 ```
 
-`chmod 600 .env` fixes the one file, which is what the message suggests.
+`chmod 600 .env` fixes the one file. A read-only `.env` (no write bit) is refused with
+exit 2 before anything is written (**v0.16.1+**).
 
 ---
 

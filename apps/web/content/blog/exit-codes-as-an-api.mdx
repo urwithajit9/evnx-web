@@ -48,11 +48,15 @@ keeps every existing meaning intact.
 
 ## What a script can do with it
 
+<Callout type="info" title="Updated for evnx 0.16.1">
+The commands below use `--env`. This post first wrote `--file`, which evnx 0.15.0 renamed to `--env`; `--file` now exits 2 and names the new flag.
+</Callout>
+
 ```bash
-evnx cloud pull --vault acme/prod --file .env
+evnx cloud pull --vault acme/prod --env .env
 case $? in
   0)  ;;
-  13|15) sleep 10; evnx cloud pull --vault acme/prod --file .env || exit $? ;;   # transient
+  13|15) sleep 10; evnx cloud pull --vault acme/prod --env .env || exit $? ;;   # transient
   14) echo "someone pushed first; re-read and retry"; exit 14 ;;
   10) echo "::error::EVNX token refused: rotate the CI token"; exit 10 ;;
   11) echo "::error::this token's role cannot do that"; exit 11 ;;
@@ -83,7 +87,7 @@ unlocking, decrypting. If `./deploy.sh` itself exits 12, a script can't tell it 
 from evnx's "plan limit" 12. If that matters, split the steps:
 
 ```bash
-evnx cloud pull --vault acme/prod --file .env.deploy || exit $?   # evnx's codes
+evnx cloud pull --vault acme/prod --env .env.deploy || exit $?   # evnx's codes
 ./deploy.sh                                                        # your codes
 ```
 

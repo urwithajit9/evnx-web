@@ -104,14 +104,23 @@ export const integrations: SectionHeading & {
     // ⚠️ Pinned to a major tag so the snippet stays valid across releases.
     // The action is urwithajit9/evnx-action (the evnx repo has no action.yml);
     // its inputs are in that repo's action.yml.
-    code: `- uses: urwithajit9/evnx-action@v1
+    // The action writes no file: the SARIF document is its `result` output,
+    // so a step writes it to disk before the upload (as the action's README does).
+    code: `- id: evnx
+  uses: urwithajit9/evnx-action@v1
   with:
     command: scan
     format: sarif
-- uses: github/codeql-action/upload-sarif@v3
+    exit_zero: "true"
+- if: always()
+  env:
+    SARIF: \${{ steps.evnx.outputs.result }}
+  run: printf '%s' "$SARIF" > evnx.sarif
+- uses: github/codeql-action/upload-sarif@v4
   if: always()
   with:
-    sarif_file: evnx-results.sarif`,
+    sarif_file: evnx.sarif
+    category: evnx`,
     exitCodes:
       "Exit codes a pipeline can branch on: 0 clean, 1 findings, 2 could not run — never reported as clean.",
   },

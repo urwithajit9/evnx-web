@@ -472,7 +472,7 @@ A child killed by a signal exits **128+n** (a `SIGTERM` is `143`) with a note on
 before v0.15.0 that was `1`. On Unix, without masking the command replaces evnx; with
 masking evnx stays to filter the output and passes `SIGTERM`, `SIGHUP`, `SIGQUIT` and
 `SIGINT` on (see [`evnx run`](/guides/commands/run#signals-and-exit-codes)). Failures *before* the child starts are evnx's own errors, and end with
-`No verdict: evnx did not finish.`, so they cannot be mistaken for a child that
+a `No verdict:` line, so they cannot be mistaken for a child that
 returned 1. **v0.13.0+** — a server failure before the child starts exits `10`–`15`
 (see [Exit codes for server failures](#exit-codes-for-server-failures)); any other
 failure, such as a vault name that does not exist, keeps exit `2`:
@@ -480,7 +480,7 @@ failure, such as a vault name that does not exist, keeps exit `2`:
 ```text
 Error: no vault called "no-such-vault". Run `evnx vault list` to see what you have.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Once the child has started, `10`–`15` cannot come from evnx: the exit code is the child's.
