@@ -3,13 +3,13 @@ section: "commands"
 order: 3
 title: "evnx sync"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Reference for evnx sync: keep .env and .env.example in step by name, gate CI with --check, and generate placeholders a template can safely carry."
 difficulty: "beginner"
 timeToComplete: "5 minutes"
 tags: ["sync", "reference", "cli", "env", "security"]
 commands: ["add custom", "align", "diff", "history", "init", "remove", "scan", "spec init", "sync"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -128,11 +128,11 @@ clean run (an unknown flag, which the parser rejects before sync starts, prints 
 instead):
 
 ```text
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
-`--prune` (**v0.14.0+**) adds one more: `4` when you answer no to its question. Its other
-refusals are exit `2`; see [below](#--prune-remove-stale-names-from-the-template).
+`--prune` (**v0.14.0+**) adds one more: `4` when you answer no to its question, or when it
+needs a yes and there is no terminal and no `--yes`. Its other refusals are exit `2`; see [below](#--prune-remove-stale-names-from-the-template).
 
 Answering "No, skip" at a prompt is exit `0`: nothing went wrong, you chose to add
 nothing. A plain `evnx sync` with an empty `.env` beside a populated template warns and
@@ -210,7 +210,7 @@ evnx sync --check --direction forward
 
   evnx sync  .env ↔ .env.example  (forward)
 
-· .env not found: checking .env.example against the spec ([vars] in .evnx.toml)
+· .env not found: checking .env.example against the contract ([vars] in .evnx.toml)
 ✗ .env.example is missing 1 required variable(s):
   • DATABASE_URL
 
@@ -226,7 +226,7 @@ Error: nothing to compare: .env does not exist, and .evnx.toml declares no requi
 
 Create .env (`evnx sync --direction reverse`), declare the contract with `evnx spec init`, or — in a pre-commit hook, where a missing .env is expected — pass --skip-without-env.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 `--skip-without-env` turns that one case into an announced skip, exit `0`:
@@ -249,6 +249,8 @@ far more likely a truncated download or the wrong directory than a pair in step:
 ```text
 Error: .env has no variables, while .env.example has 1: evnx could not verify the pair.
   An empty .env beside a populated template is far more likely a mistake — a truncated file, the wrong directory, a failed secret fetch — than a pair in step.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ### Machine-readable output
@@ -262,7 +264,7 @@ evnx sync --check --format json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "in_sync": false,
   "direction": "forward",
   "env": ".env",
@@ -291,7 +293,7 @@ compared against:
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "in_sync": false,
   "direction": "forward",
   "env": ".env",
@@ -551,7 +553,7 @@ one-line comment above a removed name goes with it.
 - **A name declared in `.evnx.toml [vars]` is never pruned.** It is listed as `kept`, with
   the `evnx remove NAME --template --contract` that drops both.
 - `--dry-run` previews and writes nothing. `--yes` (`-y`) skips the question. With no
-  terminal and no `--yes`, `--prune` stops with exit `2`; answering no exits `4`.
+  terminal and no `--yes`, `--prune` stops with exit `4`, as answering no does.
 - Only the template is written, and **no `.bak` is kept for it**: the template is committed,
   so git holds its history, as with `remove --template`.
 - **Refused, with nothing changed (exit `2`):** there is no environment file, every
@@ -759,7 +761,7 @@ and so on.
 …
 Error: .env not found - run 'evnx init' to get started
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Exit `2`. Run `evnx init`, put your `.env` in the directory, or, if a template exists,
