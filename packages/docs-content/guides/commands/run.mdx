@@ -9,7 +9,7 @@ difficulty: beginner
 timeToComplete: "5 minutes"
 tags: ["run", "environment", "masking", "ci-cd", "ai-agents", "evnx"]
 commands: ["cloud run", "convert", "run", "template"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -128,6 +128,8 @@ Error: .env2 sets EDITOR, which make a program load or run other code.
   Anyone who can edit .env2 could use them to run code here.
   Nothing was run. Exclude them with --exclude, or pass
   --allow-unsafe-names if you meant to set them.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Pass `--allow-unsafe-names` only when the file is meant to set them, or `--exclude` the name.
@@ -182,6 +184,7 @@ leaves nothing is an error, not a run with no variables:
 
 ```text
 Error: --include/--exclude left nothing to inject — all 12 variable(s) were filtered out.
+  Check the patterns: they are case-sensitive globs matched against variable names.
 ```
 
 ---
@@ -217,11 +220,14 @@ and evnx prints a note on stderr (not under `-q`):
 Before v0.15.0 this was `1`. Exit `1` now means "findings" everywhere else, so a script can
 tell them apart. Failures before the command starts — a missing `.env`, a refused name, a
 command that does not exist, an empty command (`evnx run --`) — are evnx's own errors,
-exit `2`, ending with `No verdict: evnx did not finish.` or the reason there is no verdict:
+exit `2`, ending with `No verdict: evnx stopped at the error above. This is not a clean result.`
+or the reason there is no verdict:
 
 ```text
 Error: no such command: nope-cmd
   `evnx run` runs the command after `--`, not through a shell; pipelines and builtins need one: evnx run -- sh -c 'a | b'
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 | Platform and mode | What happens to the terminal and signals |
