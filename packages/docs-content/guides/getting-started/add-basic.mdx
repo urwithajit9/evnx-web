@@ -3,13 +3,13 @@ section: "getting-started"
 order: 5
 title: "Add Basics — Incrementally Build Your Environment"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "Learn how to use evnx add to incrementally add environment variables from services, frameworks, blueprints, or custom input. Perfect for beginners."
 difficulty: "beginner"
 timeToComplete: "8 minutes"
 tags: ["add", "tutorial", "beginner", "environment-variables", "cli"]
 commands: ["add", "add blueprint", "add custom", "add framework", "add import", "add service", "init", "validate"]
-evnxVersion: "0.10.18"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - getting-started/init-basic
@@ -24,7 +24,7 @@ In this tutorial, you'll learn how to use `evnx add` to:
 - Run it again safely: names already there are skipped
 </Callout>
 
-Every block of output below was copied from a run of evnx 0.10.2.
+Every block of output below was copied from a run of evnx 0.16.1 (the closing `Docs:` line left out).
 
 ---
 
@@ -42,10 +42,15 @@ writes a name twice.
 
 ```console
 $ evnx init --yes
-✓ Created .env from template
-✓ Created .gitignore with .env*, !.env.example, !.env.sample, !.env.template
+
+  evnx init  Set up environment variables for your project
+
 ✓ Created .env.example (no variables yet)
+· Tip: Run 'evnx add' to add variables interactively
+✓ Created .env from .env.example
+✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
   ✓ created .evnx.toml with an empty [vars]: evnx add records new variables there
+…
 ```
 
 `init` also creates `.evnx.toml` (**v0.10.16+**), the project's variable contract. From
@@ -60,16 +65,30 @@ Without `--yes`, `add` shows what it will write and asks first:
 $ evnx add service postgresql
   config    .evnx.toml
 
+  evnx add  Add environment variables to existing .env files
+
+
   Add Service  Adding variables for 'postgresql'
+
 
 Preview:
 6 variables
   • service ×6
   Categories: Database
-Add these 6 variables to .env.example and .env? [Y/n] yes
+Add these 6 variables to .env.example and .env? yes
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
   ✓ added 6 variable(s) to [vars] in .evnx.toml
 ✓ Added 6 variables for PostgreSQL
+
+Next steps:
+  1. Edit .env and replace placeholder values
+  2. Run 'evnx validate' to check for issues
+  3. Use 'evnx add' again to add more variables, 'evnx remove' to take one out
 ```
+
+Before it changes `.env`, `add` keeps a copy as `.env.bak` (**v0.16.1+**), as `evnx set`
+does, and adds `*.bak` to `.gitignore` in a git repository. `evnx undo .env` reverts the
+last change, and `evnx history` lists the copies.
 
 `.env.example` now has:
 
@@ -85,8 +104,6 @@ DB_PASSWORD=your_db_password_value
 DB_PORT=5432
 # (required)
 DB_USER=your_db_user_value
-
-# Added by evnx add on 2026-10-25 07:30
 ```
 
 `.env` gets the same names. Replace the placeholders there with your values;
@@ -107,13 +124,14 @@ $ evnx add framework django --yes
   config    .evnx.toml
   ✓ added 4 variable(s) to [vars] in .evnx.toml
 ! 1 variable with a different value in .env.example: kept as it is
-  • DATABASE_URL (existing: "postgresql://user:password@localhost:5432/dbname", new: "sqlite:///db.sqlite3")
+  • DATABASE_URL (existing: "postgresql://user:***@localhost:5432/dbname", new: "sqlite:///db.sqlite3")
 ✓ Added 4 variables for Django, skipped 1 already present
 ```
 
 Django also declares `DATABASE_URL`, defaulting to SQLite, Django's own
 out-of-the-box database. `add` kept the PostgreSQL line you already had, said
-so, and added the other four.
+so, and added the other four. The password in a URL is masked in the message
+(**v0.16.1+**).
 
 ## Step 4: check a whole stack before adding it
 
@@ -143,18 +161,23 @@ evnx add custom API_URL=https://api.example.com DEBUG=false --yes
 ```console
   config    .evnx.toml
   ✓ added 1 variable(s) to [vars] in .evnx.toml
-! 1 variable with a different value in .env.example: kept as it is
-  • DEBUG (existing: "True", new: "true")
-✓ Added 1 custom variable, skipped 1 already present
+! 1 variable already set to a different value in .env: the existing value was kept
+  • DEBUG (kept, not changed; edit .env to change it)
+✓ Added 1 custom variable to .env
 ```
 
-Django already declared `DEBUG=True` in step 3, so `add` keeps it and says so, as it
+Django already declared `DEBUG=False` in step 3, so `add` keeps it and says so, as it
 did for `DATABASE_URL`. A name you add is never allowed to change one that is there.
+`API_URL` goes into `.env` with the value you gave, and into `.env.example` as the
+placeholder `API_URL=YOUR_URL_HERE`: a value typed for `add custom` is written to `.env` only.
 
 Or at the prompt: a name, a value, and `More options?` for a description, a
 category and whether it is required. An empty name finishes.
 
 ```text
+$ evnx add custom
+…
+· Enter variables one at a time. Empty name to finish.
 Variable name (or Enter to finish): STRIPE_WEBHOOK_SECRET
 Value for STRIPE_WEBHOOK_SECRET (hidden; .env only; Enter for YOUR_KEY_HERE): [hidden]
 More options? (description, category, required) yes
@@ -167,11 +190,13 @@ Preview:
   • 1 variable to add
 Append these variables to .env.example and .env? yes
   ✓ added 1 variable(s) to [vars] in .evnx.toml
-✓ Added 1 custom variable
+✓ Added 1 custom variable to .env
+…
 ```
 
 ```env
 # ── Custom Variables ──
+API_URL=YOUR_URL_HERE
 
 # [Application] Stripe webhook signing secret (required)
 STRIPE_WEBHOOK_SECRET=YOUR_KEY_HERE
@@ -205,16 +230,20 @@ Nothing is written twice, and a value you set in `.env` is never replaced.
 `add` asks only when there is a terminal and no `--yes`. In CI there is no
 terminal, so give `--yes`, or `--dry-run` to check first. `--json` prints the
 result as one document for a script to read. Without either, `add` stops with
-exit code 2 and prints the command to run:
+exit code 4 and prints the command to run:
 
 ```console
 $ evnx add service twilio
+  config    .evnx.toml
+
+  evnx add  Add environment variables to existing .env files
+
 Error: there is no terminal to confirm with.
 
 Add --yes to write without asking:
   evnx add service twilio --yes
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
 ```
 
 At a terminal, answering no to "Add these variables to …?" writes nothing and exits
@@ -228,12 +257,15 @@ At a terminal, answering no to "Add these variables to …?" writes nothing and 
 
 `.env.example` is committed. Keep placeholders there; real values go in `.env`,
 which `init` and `add` keep out of git (`add` warns if it could be committed:
-`.env is not covered by .gitignore`).
+`'.env' may contain secrets and is not in .gitignore`).
 
 ### Expecting `add` to change a value
 
 `add` adds names. It never changes a value that is already there, in either
-file. To change one, edit the file.
+file. To change one, use `evnx set NAME` or edit the file. When `.env` has a
+`# NAME=` placeholder (the line `evnx align` writes for a missing name), `add`
+fills that line in place instead of appending (**v0.16.1+**). A read-only `.env`
+is refused (exit 2) and nothing is written.
 
 ---
 
