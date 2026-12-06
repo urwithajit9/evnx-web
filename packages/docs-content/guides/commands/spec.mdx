@@ -288,6 +288,8 @@ Error: unknown component 'djangoo'
 Did you mean: django
 
 Run `evnx init --list-components` for the full list.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 `--with` reads no project file, so it cannot be combined with `--env`, `--example`
@@ -362,6 +364,8 @@ So it stops:
 Error: .evnx.toml already has a [vars] section.
   Pass --merge to add only the variables it does not declare yet;
   existing entries are kept as they are.
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
 ```
 
 `--merge` (**v0.10.3+**) appends only the names that are not declared yet, under
@@ -548,7 +552,7 @@ none, so that a later `evnx add` records into it:
 ```console
 $ evnx init --with redis --yes
   …
-  ✓ created .evnx.toml with 5 variable(s) in [vars]
+  ✓ 5 names from .env.example → .evnx.toml (1 secret, 3 with a format)
 
 $ evnx init --yes
   …
@@ -622,15 +626,15 @@ $ evnx spec check
 ```
 
 **v0.16.1**: the `·` line counts the tables that still have a suggestion with a value
-commented out (here a `# description = "Public base URL of the API"` taken from
-`.env.example`). It is a note: the exit code does not change. `-v` names them:
+commented out (here `API_URL`, whose table has `# description = "Public base URL of the API"`,
+taken from `.env.example`, and `# format = "url"`, from its name). It is a note: the exit code does not change. `-v` names them:
 
 ```console
 $ evnx spec check -v
   config    .evnx.toml
   files     .env ↔ .env.example  (project template)
   ✓ .env.example: names agree with [vars] (3 declared); values were not checked
-  · 1 variable has a suggested field still commented out: API_URL (description)
+  · 1 variable has a suggested field still commented out: API_URL (format, description)
 · .env not found, so only the template was checked
 ```
 
@@ -641,6 +645,7 @@ they are in `suggested`, an added key (so `schema_version` stays `1`):
   "suggested": [
     {
       "fields": [
+        "format",
         "description"
       ],
       "name": "API_URL"
