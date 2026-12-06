@@ -3,13 +3,13 @@ title: "Upgrading to 0.16.0"
 section: reference
 order: 1
 publishedAt: "2026-11-26"
-updatedAt: "2026-12-05"
+updatedAt: "2026-12-06"
 excerpt: "Everything in evnx 0.16.0, and the smaller 0.16.1, that can change what a script or a CI gate sees: a no at a prompt exits 4, scan JSON schema 3, more findings from GitLab rules and decoded values, made-up ghp_ tokens dropped, confidence hints, lockfiles, new next steps, the YAML reader and doctor's wording. With what to do for each."
 difficulty: intermediate
 timeToComplete: "8 minutes"
 tags: ["upgrade", "breaking", "scan", "ci", "exit-codes", "evnx"]
 commands: ["add import", "cloud", "cloud delete-version", "cloud watch", "config show", "doctor", "history", "init", "scan", "scan hook install", "scan rules add", "set", "sync", "undo", "validate", "vault revoke"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -180,8 +180,10 @@ pre-push hook sees them, gets a local rewrite instead of `git filter-repo`:
 ```
 
 (`git rebase -i <sha>^, marking each commit that has them as edit` when the key is not in
-the last commit.) History a remote already has, and a repository with no remote, keep the
-rewrite steps.
+the last commit.) History a remote already has keeps the rewrite steps. A repository with no
+remote kept them too in 0.16.0; from 0.16.1 it is not told to force push, and a source file is
+cleaned with `git filter-repo --replace-text` instead of being removed from all history (see
+[Moving to 0.16.1](#moving-to-0161)).
 
 The `scanning` line lists the files git ignores apart:
 `scanning ./.gitignore, ./config/settings.yml … · git-ignored (summarised only): ./.env`.
@@ -337,9 +339,10 @@ match `is not ignored: git would commit it`, or better, read each check's `sever
 
 ## Moving to 0.16.1
 
-0.16.1 is a patch release. No flag, exit code or JSON key changed meaning, and the new
-flags (`validate --skip-without-env`, `align --skip-without-env`, `spec init --no-hints`)
-do nothing unless you pass them. What a script or a gate can still see:
+0.16.1 is a patch release. No flag was renamed or removed, no JSON key changed meaning, and
+the new flags (`validate --skip-without-env`, `align --skip-without-env`, `spec init --no-hints`)
+do nothing unless you pass them. A few exit codes changed where the old one was wrong. What a
+script or a gate can still see:
 
 | Change | What to do |
 |---|---|
@@ -354,6 +357,14 @@ do nothing unless you pass them. What a script or a gate can still see:
 | **`platform` with no Vercel token exits `10`**, not `2` | Branch on `10` for "not signed in" |
 | **The `evnx-validate` hook no longer blocks a fresh clone**, and there is a new `evnx-align` hook | Move `rev:` to `v0.16.1` |
 | **`scan` next steps** differ outside a repository, for a source file and without a remote; an `evnx:allow` at the end of a line no longer covers the next line | See [scan](/guides/commands/scan#upgrading-to-0161) |
+| **`scan` names files from the project root** in fingerprints and baselines, and without a `.evnx.toml` finds `.evnx/baseline.json` and `.evnx/rules` at the top of the git repository | A baseline written at the root now matches a scan run from a subfolder; nothing to do |
+| **`scan --update-baseline` on a narrower run** (one path, `--severity`, `--confidence`, `--staged`, `--history`) keeps the entries it did not look at | Nothing to do; it used to drop them |
+| **`scan --staged <path>`** with a path that does not exist and that git does not know exits `2`, not `0` | Fix the path in the hook or the CI step |
+| **`scan --history`** in a repository with no commit yet exits `0` ("no commits yet, nothing scanned"), not `2` | Nothing to do |
+| **`scan -q`** no longer prints the `config` line; a config that weakens the scan is a `!` warning instead | A script that read the `config` line under `-q` should use `evnx config show --json` |
+| **`run` with masking exits when the command does**, with its status, even when the command left a background process | A cancelled CI job now stops |
+| **`sync -q`** prints nothing on a successful write | Under `--check` the boxes still print |
+| **`get`** ends with "evnx did not print the value" instead of "stopped before making changes" (exit codes `4` and `2` unchanged) | A script that matched the old text must match the new one |
 
 An added optional JSON key never raises `schema_version`. Removing or renaming a key, or
 changing its type, does. That is why `spec check`'s `suggested` and `commands --json`'s
