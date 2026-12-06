@@ -9,7 +9,7 @@ difficulty: "intermediate"
 timeToComplete: "2 minutes"
 tags: ["add", "reference", "cli", "environment-variables"]
 commands: ["add", "add blueprint", "add custom", "add framework", "add import", "add service", "align", "history", "init", "set", "spec init", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - commands/init
@@ -70,8 +70,9 @@ to pick from. `evnx add --list` prints every id.
 | Code | Meaning |
 |------|---------|
 | `0` | variables added, or nothing to do: they were already there, or it was a `--dry-run` |
-| `4` | **v0.13.0+** — you answered `n` to the final question (or pressed Esc there): nothing was written |
-| `2` | stopped: an unknown id or language, a bad argument, no terminal to ask (add `--yes`), an `add import` that refused a name (nothing written), or a write error (for example a read-only `.env`, or `--dir` pointing at a folder that does not exist) |
+| `2` | stopped: an unknown id or language, a bad argument, an `add import` that refused a name (nothing written), or a write error (for example a read-only `.env`, or `--dir` pointing at a folder that does not exist) |
+| `4` | **v0.13.0+** — you answered `n` to the final question (or pressed Esc there), or there was no terminal to ask on and no `--yes`: nothing was written |
+| `141` | output closed early (broken pipe) |
 
 <Callout type="warning">
 ⚠️ **Changed in 0.13.0: a declined confirmation exits `4`, not `0`.** Saying no to
@@ -89,7 +90,7 @@ Preview:
 5 variables
   • service ×5
   Categories: Cache
-Add these 5 variables to .env.example? [Y/n] n
+Add these 5 variables to .env.example and .env? [Y/n] n
 Aborted. Nothing was written.
 $ echo $?
 4
@@ -129,6 +130,8 @@ $ evnx add framework --language python nextjs --yes
 Error: Unknown framework 'nextjs' for language 'python'.
 
 nextjs is a javascript_typescript framework: use --language javascript_typescript, or leave --language out.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ### Your own variables
@@ -347,7 +350,7 @@ and `.env.example` when there is none.
 
 ```console
 $ evnx add service redis --yes
-✓ Created .gitignore with .env*, !.env.example, !.env.sample, !.env.template
+✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Created .env from .env.example
 ✓ Added 5 variables for Redis
 ```
@@ -411,16 +414,17 @@ writes nothing:
 $ evnx add service redis --dry-run
 Dry run (for Redis): nothing was written.
   .env.example: would add 4 variables: REDIS_DB, REDIS_HOST, REDIS_PASSWORD, REDIS_PORT
-  different value, would keep: REDIS_URL (existing: "redis://cache.internal:6379/0", new: "redis://localhost:6379/0")
-  .env: would add 4 variables: REDIS_DB, REDIS_HOST, REDIS_PASSWORD, REDIS_PORT
+  different value, would keep: REDIS_URL (existing: "redis://:***@cache.internal:6379/0", new: "redis://localhost:6379/0")
+  .env: would add 5 variables: REDIS_DB, REDIS_HOST, REDIS_PASSWORD, REDIS_PORT, REDIS_URL
 ```
 
 `--json` prints one document and nothing else on stdout. This is the same dry run, in a
-folder whose `.env.example` already holds a different `REDIS_URL` (evnx 0.10.18):
+folder whose `.env.example` already holds a different `REDIS_URL`, with a password:
 
 ```console
 $ evnx add service redis --dry-run --json
 {
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "added": [
     "REDIS_DB",
     "REDIS_HOST",
@@ -429,7 +433,8 @@ $ evnx add service redis --dry-run --json
   ],
   "conflicts": [
     {
-      "existing": "redis://cache.internal:6379/0",
+      "existing": "redis://:***@cache.internal:6379/0",
+      "file": ".env.example",
       "name": "REDIS_URL",
       "new": "redis://localhost:6379/0"
     }
@@ -444,7 +449,8 @@ $ evnx add service redis --dry-run --json
     "REDIS_DB",
     "REDIS_HOST",
     "REDIS_PASSWORD",
-    "REDIS_PORT"
+    "REDIS_PORT",
+    "REDIS_URL"
   ],
   "env_committable": false,
   "env_created": false,
@@ -469,7 +475,11 @@ Error: there is no terminal to confirm with.
 
 Add --yes to write without asking:
   evnx add service twilio --yes
+
+No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
 ```
+
+That exits `4`.
 
 ---
 
@@ -482,7 +492,7 @@ Add --yes to write without asking:
 <Callout type="warning">
 This table used to list `CI`. **evnx never read it.** Whether `add` can ask is
 decided by whether stdin is a terminal. In CI it is not, so pass `--yes` (or
-`--dry-run`); without one, `add` stops with exit 2 and says so.
+`--dry-run`); without one, `add` stops with exit 4 and says so.
 </Callout>
 
 ---
