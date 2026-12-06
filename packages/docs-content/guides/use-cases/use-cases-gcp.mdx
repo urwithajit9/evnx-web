@@ -3,13 +3,13 @@ section: "use-cases"
 order: 3
 title: "Migrate to GCP Secret Manager"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Generate a gcloud script that stores each .env variable as its own secret in Google Cloud Secret Manager, creating it or adding a new version."
 difficulty: "beginner"
 timeToComplete: "10 minutes"
 tags: ["migrate", "gcp", "secret-manager", "gcloud"]
 commands: ["cloud export", "convert", "migrate", "validate"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - reference/concepts-migrate-intro
@@ -77,16 +77,18 @@ evnx migrate --to gcp-secret-manager --project my-gcp-project
 `gcp` is accepted as a shorthand:
 
 ```bash
-evnx migrate --to gcp-secret-manager --project my-gcp-project
+evnx migrate --to gcp --project my-gcp-project
 ```
 
-`--project` is required. In a terminal, evnx asks for it (`GCP project ID:`) when you leave it out. Without a terminal, or with `--dry-run`, a missing `--project` is an error, exit 2, and nothing is printed:
+`--project` is required. In a terminal, evnx asks for it (`GCP project ID:`) when you leave it out. Without a terminal, a missing `--project` is an error, exit 2, and nothing is printed:
 
 ```text
-✓ Loaded 5 secrets from .env
 Error: GCP project ID is required. Pass `--project`.
-  evnx would normally ask, but stdin is not a terminal.
+  evnx would normally ask, but there is no terminal to ask in.
 ```
+
+`--dry-run` never asks: without `--project` it previews with
+`Project : <--project not set>` and ends with `A real run needs --project.` (exit 0).
 
 evnx also checks the ID's shape — 6–30 lowercase letters, digits and hyphens, starting with a letter and not ending with a hyphen — and refuses anything else before printing.
 
@@ -113,7 +115,7 @@ evnx migrate --to gcp-secret-manager --project my-gcp-project --dry-run
 ```
 
 ```text
-  evnx migrate  Generate destination commands from your .env
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
 
 ✓ Loaded 5 secrets from .env
