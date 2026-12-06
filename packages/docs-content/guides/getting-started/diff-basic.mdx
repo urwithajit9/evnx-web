@@ -3,13 +3,13 @@ section: "getting-started"
 order: 5
 title: "Diff Basics — Compare Environment Files"
 publishedAt: "2026-03-11"
-updatedAt: "2026-11-20"
+updatedAt: "2026-12-06"
 excerpt: "Learn how to use evnx diff to find the keys your .env is missing from the team template, compare two environments, and gate CI on the result."
 difficulty: "beginner"
 timeToComplete: "5 minutes"
 tags: ["diff", "tutorial", "beginner", "env", "comparison"]
 commands: ["diff", "set", "sync"]
-evnxVersion: "0.10.18"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -22,7 +22,7 @@ draft: false
 - Use the exit code in CI and a pre-commit hook
 </Callout>
 
-Every output on this page is from evnx 0.13.0.
+Every output on this page is from evnx 0.16.1 (colours removed, the closing `Docs:` line left out).
 
 ---
 
@@ -167,14 +167,14 @@ name and by value:
 ```text
 Different values:
   ~ DATABASE_URL
-    ./.env.staging: postgres://admin:***@db.stg:5432/app
     ./.env.production: postgres://admin:***@db.prod:5432/app
+    ./.env.staging: postgres://admin:***@db.stg:5432/app
   ~ STRIPE_SECRET_KEY
-    ./.env.staging: ***
     ./.env.production: ***
+    ./.env.staging: ***
   ~ NODE_ENV
-    ./.env.staging: staging
     ./.env.production: production
+    ./.env.staging: staging
 ```
 
 A key is masked when its name contains `PASSWORD`, `SECRET`, `TOKEN`, `API_KEY`, `AUTH`
@@ -248,7 +248,9 @@ because the patch carries real values. `--interactive` (`-i`) asks about each ch
 ## Troubleshooting
 
 **`Error: ./.env does not exist`** — you are in a fresh clone. Create it from the template
-with `evnx sync --direction reverse`, then fill in the values.
+with `evnx sync --direction reverse`, then fill in the values. When other env files are
+there, the error lists them and suggests `--env-name`. In a hook, `--skip-without-env`
+says the file is missing and exits `0`; keep it out of CI.
 
 **Every value shows as different** — you passed `--values` against the template. Values
 differ from placeholders by design; drop the flag.
