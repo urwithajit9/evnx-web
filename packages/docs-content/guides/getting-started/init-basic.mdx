@@ -3,13 +3,13 @@ section: "getting-started"
 order: 3
 title: "Init Basics — Start Your Project Right"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "Learn how to use evnx init to generate .env.example and .env files. Perfect for beginners setting up a new project."
 difficulty: "beginner"
 timeToComplete: "8 minutes"
 tags: ["init", "tutorial", "beginner", "setup", "env"]
 commands: ["init", "set", "sync", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -22,7 +22,7 @@ In this tutorial, you'll learn how to use `evnx init` to:
 - Get the `.gitignore` rules that keep `.env` out of git
 - Set up your project in under 2 minutes
 
-Every terminal block on this page is real output (colours removed). The `evnx init` runs and their next steps are from evnx 0.16.0; the other blocks are from 0.10.1.
+Every terminal block on this page is real output from evnx 0.16.1 (colours removed, the closing `Docs:` line left out).
 </Callout>
 
 ---
@@ -218,8 +218,8 @@ T3 Turbo is first; press Enter.
 ```
 Preview:
 28 variables
-  • service ×18
   • framework ×4
+  • service ×18
   • infra ×6
   Categories: API, Application, Authentication, CI/CD, Cloud Storage, Database, Deployment Platform, Payments
 Generate .env files with these variables? [Y/n]
@@ -257,11 +257,18 @@ NEXT_PUBLIC_STRIPE_PUBLIC_KEY=your_stripe_public_key_value
 The `NEXT_PUBLIC_` lines are the browser copies of public values (since 0.10.1);
 secrets never get one.
 
+`.evnx.toml` lists, under each `[vars.NAME]`, the fields that table does not set, as
+commented-out lines such as `# description = ""` or `# secret = true` (**v0.16.1+**).
+Uncomment one to make it so; `[spec] hints = false` in `.evnx.toml` leaves them out. The
+`.env` that init writes has the template's comment lines, so it already passes
+`evnx align --check`.
+
 **Step 6: Fill in .env with real values**
 
 ```bash
-evnx set DATABASE_URL       # asks for the value, and does not echo it
-evnx set NEXTAUTH_SECRET    # or let `evnx validate --fix` generate it
+evnx set DATABASE_URL       # asks for the value
+evnx set NEXTAUTH_SECRET    # asks with no echo, as for any secret-looking name;
+                            # or let `evnx validate --fix` generate it
 ```
 
 Each `set` changes one line in place and keeps a backup. For every placeholder at once,
@@ -275,6 +282,10 @@ secret still in `.env` (exit 1). An `example.com` URL counts as a placeholder to
 
 ```console
 $ evnx validate
+  config    .evnx.toml
+
+  evnx validate  Check environment configuration
+
   ✗  DB_NAME looks like a placeholder
      ./.env
 
@@ -291,6 +302,9 @@ Use it as your checklist. Once every value is real:
 ```console
 $ evnx validate
   config    .evnx.toml
+
+  evnx validate  Check environment configuration
+
 ✓ All required variables present
 ✓ All checks passed
 ```
@@ -318,7 +332,7 @@ evnx -q init --yes
 ```
 
 <Callout type="tip" title="CI/CD best practice">
-Without a terminal (CI, Docker, agents), `evnx init` never waits for input: with no flags it stops with exit 2 and names the flags to use. With `CI` set (**v0.10.16+**) it does the same even at a terminal. Exit codes are 0 (done) and 2 (refused or failed), so a script can rely on them.
+Without a terminal (CI, Docker, agents), `evnx init` never waits for input: with no flags it stops with exit 4 and names the flags to use. With `CI` set (**v0.10.16+**) it does the same even at a terminal. Exit codes are 0 (done), 2 (could not run, or refused before any change, such as an existing `.env.example` without `--force`) and 4 (needed an answer and had no terminal), so a script can rely on them.
 </Callout>
 
 ---
