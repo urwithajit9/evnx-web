@@ -870,7 +870,8 @@ evnx migrate --to aws-secrets-manager --secret-name myapp/production
 
 ```bash
 # Or migrate to GitHub Actions secrets
-evnx migrate --to github-actions
+# (Updated for evnx 0.16.1: this said --to github-actions, renamed to --to github in 0.15.0)
+evnx migrate --to github
 
 # [MIGRATE] Migrating to GitHub Actions secrets...
 # [OK]  SECRET_KEY → GitHub Actions secret SECRET_KEY
