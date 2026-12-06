@@ -476,7 +476,7 @@ secret = false         # I have looked; this is configuration
 
 ```text
   ✗  Declared secret                             high
-     ./.env:1 (TENANT_A)  9f3a…a62c
+     .env:1 (TENANT_A)  <20 chars>
      ·  declared `secret = true` in .evnx.toml
 ```
 
@@ -499,7 +499,7 @@ Because `secret = false` loosens scanning from a committed file, evnx announces
 it on every run, the way it already announces `scan.exclude`:
 
 ```text
-  config    .evnx.toml (vars.secret=false on 1 variable(s))
+  config    .evnx.toml (vars.secret=false on 1 variable)
 ```
 
 A declared secret whose value is empty or an obvious placeholder is **not**
