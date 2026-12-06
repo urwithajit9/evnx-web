@@ -3,13 +3,13 @@ title: "evnx doctor"
 section: commands
 order: 4
 publishedAt: "2024-03-15"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "Check the setup around your env files: ignored and untracked by git, valid dotenv, private permissions, a committed template, and the project around them. Repairs .gitignore and file modes with --fix; JSON for CI."
 difficulty: beginner
 timeToComplete: "8 minutes"
 tags: ["doctor", "diagnostics", "env", "security", "ci-cd", "setup"]
 commands: ["backup", "diff", "doctor", "init", "parse", "scan", "sync", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -23,7 +23,7 @@ repairs the two things that can be repaired safely: `.gitignore` and file modes.
 
 It does not look for secrets (that is [`evnx scan`](/guides/commands/scan)) and it
 does not compare keys (that is [`evnx diff`](/guides/commands/diff) or
-`evnx sync --check`). Every output on this page was checked against evnx 0.13.0.
+`evnx sync --check`). Every output on this page was checked against evnx 0.16.1.
 
 ---
 
@@ -64,16 +64,17 @@ repair on every run passes `evnx doctor --fix` instead.
 
 ## What evnx doctor checks
 
-Six checks, always in this order. The name in the first column is the one JSON uses.
+Seven checks, always in this order. The name in the first column is the one JSON uses.
 
 | Check | What it looks at | Fails as |
 |---|---|---|
 | `env_file` | every env file: ignored by git, **not tracked**, valid dotenv; whether the project's readers read it alike (**v0.11.0+**) | error (readers: warning) |
 | `env_example` | the template exists and is tracked by git | warning |
-| `project_structure` | every project type, and whether it loads `.env` | warning (one case) |
+| `project_structure` | every project type, and whether it loads `.env` | information only |
 | `docker_config` | Docker and Compose files; whether `.dockerignore` keeps `.env` out of an image (**v0.11.0+**) | warning |
 | `ai_agents` | **v0.11.0+** — whether an AI coding agent configured in the project can read `.env` | warning |
 | `file_permissions` | every env file is private: no access for group or others | warning |
+| `empty_sections` | **v0.15.0+** — an env file or template with an evnx section that holds nothing; `--fix` clears it | warning |
 
 ### Which files count as env files
 
@@ -174,20 +175,22 @@ end shows both with `-v`:
 ```text
   ✓  Detect project type and validate dependencies
      Detected Python project (Python (requirements))
-     python-dotenv dependency found
+     A library that loads .env is listed
      Detected Node.js project
      Detected Rust project
+     · Consider adding 'dotenvy' crate
 ```
 
-One case is a warning — a `requirements.txt` without `python-dotenv`:
+A Python project whose manifest names no library that loads `.env` gets a line of
+information, not a warning, since the platform may supply the variables:
 
 ```text
-  !  Detect project type and validate dependencies
+  ·  Detect project type and validate dependencies
      ✓ Detected Python project (Python (requirements))
-     python-dotenv not in requirements.txt
+     No library that loads .env found in requirements.txt (python-dotenv, pydantic-settings, django-environ, environs, python-decouple, dynaconf); fine if the platform, Docker `env_file` or `evnx run` supplies the variables
 ```
 
-Everything else here passes, and further hints appear only with `-v`.
+Further hints appear only with `-v`.
 
 ### `docker_config`
 
@@ -218,7 +221,7 @@ whether it can read `.env`:
 | Copilot | — content exclusion is an organisation setting | named as not checkable from the repository |
 
 ```text
-  !  Check that AI coding agents cannot read .env
+  !  AI coding agents and .env
      Claude Code can read .env: add to permissions.deny in .claude/settings.json:
          "Read(./.env)", "Read(./.env.*)"
        (an agent allowed to run shell commands can still read it)
@@ -272,12 +275,23 @@ evnx doctor
 
   ✓  Check for Docker configuration files
 
-  ✓  Check that AI coding agents cannot read .env
+  ·  AI coding agents and .env
+     No agent configuration found in this project, so nothing was checked. An agent set up outside the project can read .env.
 
   ✓  Check file permissions for sensitive files
 
+  ✓  Check env files and templates for empty evnx sections
+
   6 checks passed
+
+  Not examined here:
+    values and required names    evnx validate
+    template drift               evnx sync --check
+    secrets in the project       evnx scan
 ```
+
+With no AI agent configured in the project, the `ai_agents` check is information, not a pass:
+an agent set up outside the project is not something doctor can see.
 
 `✓` passed, `✗` error, `!` warning, `·` information. With `-q` a healthy run prints
 nothing at all.
@@ -330,6 +344,8 @@ nothing at all.
 `-v` adds the detail line under every check, including the ones that passed:
 
 ```text
+· Project path: .
+
   ✓  Validate .env file existence, security, and syntax
      .env is properly ignored by git
      .env syntax is valid
@@ -341,13 +357,16 @@ nothing at all.
      Detected Node.js project
 
   ✓  Check for Docker configuration files
-     Found: Dockerfile
+     Found: Dockerfile, .dockerignore
 
-  ✓  Check that AI coding agents cannot read .env
-     No AI coding agent configuration detected
+  ·  AI coding agents and .env
+     No agent configuration found in this project, so nothing was checked. An agent set up outside the project can read .env.
 
   ✓  Check file permissions for sensitive files
      .env: permissions 600 (private)
+
+  ✓  Check env files and templates for empty evnx sections
+  …
 ```
 
 ### JSON
@@ -358,7 +377,7 @@ evnx doctor --format json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.16.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "project_path": ".",
   "checks": [
     {
@@ -384,8 +403,8 @@ evnx doctor --format json
     "total": 7,
     "errors": 0,
     "warnings": 0,
-    "passed": 7,
-    "info": 0,
+    "passed": 6,
+    "info": 1,
     "fixable": 0
   },
   "timestamp": "2026-10-24T22:15:19.991201973+00:00"
@@ -406,13 +425,22 @@ evnx doctor --format json | jq '[.checks[] | select(.severity == "error") | .nam
 ## `--all`
 
 **v0.15.0+.** `evnx doctor --all` runs the doctor checks, then `validate`, `sync --check` (both
-ways) and `scan`, as one report with one verdict:
+ways) and `scan`, as one report with one verdict. Each part prints its own output under a
+`-- validate --` heading, and the run ends with a summary:
 
 ```bash
 evnx doctor --all
 ```
 
 ```text
+  …
+-- validate --
+  …
+-- sync --check --
+  …
+-- scan --
+  …
+
 doctor --all
   doctor    findings
   validate  clean
@@ -430,7 +458,7 @@ With `--format json` the document has one `run` header (`schema_version` **2**, 
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.16.0", "schema_version": 2, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 2, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "path": ".",
   "sections": {
     "doctor":   { "status": "findings", "report": { } },
@@ -592,13 +620,13 @@ Since v0.10.15 a template without a `.env` is an error. A local hook that runs p
 ## More than one folder
 
 doctor checks one folder. **v0.14.0+** — in a monorepo it tells you about the others: env
-files in subfolders (`apps/web/.env`, up to five, then "and N more") are listed as info, with
+files in subfolders (`apps/web/.env`, up to three, then "and N more") are listed as info, with
 the command that checks one:
 
 ```text
   ✗  Validate .env file existence, security, and syntax
      .env is not ignored: git would commit it (security risk)
-     · also in subfolders, not checked here: apps/a/.env, apps/b/.env, apps/c/.env, apps/d/.env, apps/e/.env and 2 more
+     · also in subfolders, not checked here: apps/a/.env, apps/b/.env, apps/c/.env and 4 more
      → check one with: evnx doctor apps/a
 ```
 
