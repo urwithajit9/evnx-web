@@ -3,13 +3,13 @@ title: "evnx commands"
 section: commands
 order: 13
 publishedAt: "2026-10-05"
-updatedAt: "2026-11-08"
+updatedAt: "2026-12-06"
 excerpt: "What your build can actually do. Lists every command this binary has and which optional features it was compiled with — because two installs of the same version can differ."
 difficulty: beginner
 timeToComplete: "3 minutes"
 tags: ["cli", "commands", "features", "troubleshooting", "evnx"]
 commands: ["commands", "update", "vault", "vault revoke"]
-evnxVersion: "0.13.0"
+evnxVersion: "0.16.1"
 ---
 
 ```bash
@@ -28,44 +28,56 @@ Lists every command **this** binary has, grouped, with the optional features it 
 
 ```text
 
-  evnx 0.13.0
-  built with: net, migrate, backup, cloud
+  evnx 0.16.1
+  built with: backup, cloud, migrate, net
 
-  On this machine
+  Local files
     init         Interactive project setup — the template, .env and the .evnx.toml contract
-    add          Add environment variables to existing .env files
+    add          Add environment variables to existing .env files.
+    set          Set one variable in the env file, in place
+    get          Print one variable's value, without sourcing the file
     remove       Remove variables from the env file, and the template and contract too
     validate     Check .env against .env.example, find issues
-    scan         Detect secrets that look real (AWS keys, tokens, etc.)
-    diff         Compare two env files: keys missing or extra, and values between environments
-    convert      Transform `.env` files into multiple output formats
-    migrate      Move a .env into a secret manager: print the commands, or upload to GitHub
     sync         Keep .env and .env.example in sync
+    align        Give .env files the template's sections, comments and key order, keeping their values
+    diff         Compare two env files: keys missing or extra, and values between environments
+    scan         Detect secrets that look real (AWS keys, tokens, etc.)
+    doctor       Check .env files, Git config, project structure, and security
+    config       Show every effective setting and where it came from
+
+  Convert and run
+    convert      Transform `.env` files into multiple output formats
     template     Generate config files from templates
+    run          Run a command with a `.env`'s variables in its environment
+    migrate      Move a .env into a secret manager: print the commands, or upload to GitHub
+    parse        List what evnx reads from a `.env`: line, key and flags, never a value
+    spec         Declare what each variable is: required, format, secret
     backup       Create encrypted backup of .env
     restore      Restore from encrypted backup
-    doctor       Check .env files, Git config, project structure, and security
-    spec         Declare what each variable is: required, format, secret
-    parse        List what evnx reads from a `.env`: line, key and flags, never a value
-    run          Run a command with a `.env`'s variables in its environment
-    commands     Every command this build has, and which features it was compiled with
-    completions  Generate shell completions
-    update       Show how to upgrade, and optionally whether a newer release exists
+    undo         Put a file back as it was before evnx last changed it
+    history      List the copies evnx kept before changing a file: which file, which command, when
 
-  With an evnx account
+  Cloud
     auth         Manage your evnx cloud account
     org          Manage organisations — billing and a directory
     vault        Manage encrypted vaults
-    cloud        Sync encrypted .env files with evnx cloud.
+    cloud        Sync encrypted .env files with evnx cloud
+    platform     Compare or sync .env with a hosting platform's variables (Vercel)
 
-  23 commands (99 with sub-commands). `evnx <command> --help` for any of them.
+  This tool
+    update       Show how to upgrade, and optionally whether a newer release exists
+    completions  Generate shell completions
+    commands     Every command this build has, and which features it was compiled with
+
+  30 commands (113 with sub-commands). `evnx <command> --help` for any of them.
   `evnx commands --json` emits the whole tree, for tooling.
 
   Guides: https://docs.evnx.dev/cli
+
 ```
 
-`remove` is new in 0.13.0 (**v0.13.0+**; see [evnx remove](/guides/commands/remove)).
-The closing line counts the commands listed above it and, in brackets, every
+The commands are grouped by what they touch: local files, converting and running,
+the evnx cloud and hosting platforms, and evnx itself. The closing line counts the commands listed above it and, in brackets, every
 command including sub-commands such as `vault share` (**v0.10.7+**; it used to say
 `83 commands` under a list of 20).
 
@@ -80,7 +92,7 @@ If `evnx vault` reports *unrecognized subcommand*, one of two things is true, an
 ### Your build has no cloud feature
 
 ```text
-  evnx 0.10.7
+  evnx 0.16.1
   built with no optional features
   ...
   ! This build has NO cloud commands — no auth, vault, cloud or org.
@@ -90,7 +102,7 @@ If `evnx vault` reports *unrecognized subcommand*, one of two things is true, an
     every channel), or build with:
       cargo install evnx --all-features
 
-  13 commands (18 with sub-commands). `evnx <command> --help` for any of them.
+  22 commands (41 with sub-commands). `evnx <command> --help` for any of them.
 ```
 
 <Callout type="info">
@@ -126,9 +138,13 @@ evnx commands --json
 evnx commands --json --compact
 ```
 
-The whole command tree: `schema`, `evnx_version`, `features`, and `commands` — one
-entry per command and sub-command with its `path`, `name`, `about`, `aliases`,
-`visible_aliases`, `hidden` flag, `args`, and the `docs_url` of its guide. Every
+The whole command tree: a `run` header, `schema`, `evnx_version`, `features`, and
+`commands` — one entry per command and sub-command with its `path`, `name`, `about`,
+`group`, `aliases`, `visible_aliases`, `hidden` flag, `args`, `network` (`local`,
+`local-with-network`, or `account` for a command that needs an evnx account), `exit_codes` (code, id and meaning),
+`child_exit_code` (true for `run` and `cloud run`, which exit with the command's own
+code), `removed` (flag spellings that were removed, and what replaces them) and the
+`docs_url` of its guide. Every
 top-level command has a `docs_url` (**v0.10.7+**; `completions` and `update` had
 none).
 
