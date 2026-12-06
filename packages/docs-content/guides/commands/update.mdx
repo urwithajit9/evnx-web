@@ -227,14 +227,14 @@ evnx update --check -q || echo "evnx is out of date (or could not check)"
 ```console
 $ evnx update --check --json
 {
-  "run": { "tool": "evnx", "version": "0.10.7", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "schema": 1,
-  "installed": "0.10.7",
-  "latest": "0.10.7",
+  "installed": "0.16.1",
+  "latest": "0.16.1",
   "status": "current",
   "channel": "homebrew",
   "command": "brew upgrade evnx",
-  "release_url": "https://github.com/urwithajit9/evnx/releases/tag/v0.10.7",
+  "release_url": "https://github.com/urwithajit9/evnx/releases/tag/v0.16.1",
   "other_copies": 0
 }
 ```
@@ -294,7 +294,7 @@ $ evnx update --list
 
   ▶ 0.10.0     /home/you/.npm-global/bin/evnx  (npm)
       → /home/you/.npm-global/lib/node_modules/@evnx/cli/bin/evnx
-    0.13.0     /home/you/.cargo/bin/evnx  (cargo, this one)
+    0.16.1     /home/you/.cargo/bin/evnx  (cargo, this one)
 
   ▶ is the copy that runs when you type `evnx`.
   ! the copy that runs is older than /home/you/.cargo/bin/evnx.
@@ -324,7 +324,7 @@ is not a failure. A script that wants to fail on a second copy reads the JSON:
 ```console
 $ evnx update --list --json
 {
-  "run": { "tool": "evnx", "version": "0.13.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "copies": [
     {
       "channel": "npm",
@@ -343,7 +343,7 @@ $ evnx update --list --json
       "resolved": "/home/you/.cargo/bin/evnx",
       "runs": false,
       "this": true,
-      "version": "0.13.0",
+      "version": "0.16.1",
       "version_from": "self"
     }
   ],
