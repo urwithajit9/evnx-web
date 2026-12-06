@@ -3,7 +3,7 @@ title: "API Tokens in CI/CD"
 section: integrations
 order: 4
 publishedAt: "2026-09-16"
-updatedAt: "2026-11-20"
+updatedAt: "2026-12-06"
 excerpt: "Pull encrypted secrets into a pipeline with a scoped API token — and understand exactly what a runner can and cannot do with it."
 difficulty: intermediate
 timeToComplete: "12 minutes"
@@ -326,8 +326,9 @@ child's exit code is returned unchanged (**v0.13.0+**: `10`–`15` can only come
 failure before the child starts), so it gates the job exactly as the script would on its
 own.
 
-`--include` and `--exclude` narrow what the child sees, and a filter matching nothing is
-an error rather than a silent run with no secrets.
+Every key in the vault is injected, on top of the environment the job already has. Name
+the keys the command needs with `--include` (and `--exclude`) to hand it only those; a
+filter matching nothing is an error rather than a silent run with no secrets.
 
 **v0.13.0+** — `--vault` can be repeated: `evnx cloud run --vault "$SHARED_ID" --vault "$APP_ID" -- ./deploy.sh`
 opens every vault with one password unlock and merges them left to right. A key held by
@@ -336,7 +337,7 @@ two of them stops the run with exit `2` before the command starts, unless you ad
 vault, and `cloud pull` takes repeated `--vault` the same way.
 
 <Callout type="warning">
-  ⚠️ **This removes the plaintext *file*, not the master password.** The vault key is
+  **This removes the plaintext *file*, not the master password.** The vault key is
   wrapped under your master key, so decryption still needs it wherever this runs — feed it
   with `EVNX_MASTER_PASSWORD` (or `--password-stdin`) exactly as `pull` does. The token scopes what can be read; the
   password is what decrypts it.
@@ -451,7 +452,7 @@ This is the step people skip. Revoking evnx credentials stops future reads; it d
 <Callout type="info" title="Changing your master password — what it does to this pipeline">
 It rotates the key that wraps every vault key, so every wrapped copy has to be re-wrapped atomically. Available in the CLI since **0.7.0**, and on the dashboard.
 
-⚠️ **Note what it does to this pipeline.** Your API tokens keep working — a token authenticates, it does not decrypt — but every runner holding `EVNX_MASTER_PASSWORD` starts failing on the next run, because that secret no longer derives the right key. **v0.14.0+** — and so does a stored `EVNX_KEY_BUNDLE`, which was made under the old password: run `evnx auth key-bundle` and replace it along with the password. Changing the master password means updating those secrets everywhere they are set, and evnx cannot tell you where those places are.
+**Note what it does to this pipeline.** Your API tokens keep working — a token authenticates, it does not decrypt — but every runner holding `EVNX_MASTER_PASSWORD` starts failing on the next run, because that secret no longer derives the right key. **v0.14.0+** — and so does a stored `EVNX_KEY_BUNDLE`, which was made under the old password: run `evnx auth key-bundle` and replace it along with the password. Changing the master password means updating those secrets everywhere they are set, and evnx cannot tell you where those places are.
 
 It is also not a substitute for step 3. Re-wrapping your vault keys does nothing about the database password a runner already pulled.
 </Callout>
