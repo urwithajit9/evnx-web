@@ -3,13 +3,13 @@ section: "commands"
 order: 4
 title: "evnx template"
 publishedAt: "2026-03-11"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Reference documentation for the evnx template command: generate configuration files from templates with variable substitution and filters."
 difficulty: "intermediate"
 timeToComplete: "10 minutes"
 tags: ["template", "reference", "cli", "config", "env", "gitignore"]
 commands: ["template"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - reference/env-file-syntax
@@ -136,11 +136,20 @@ evnx template config.yaml.template -          # print on stdout, write no file
 
 - **A new output is created readable by you only** (`0600`, **v0.10.3+**). Pass
   `--mode 0640` to choose another mode.
-- **An existing output is replaced** and keeps its mode. evnx says `Replaced app.conf`,
-  and warns when that mode lets other users read it:
+- **An existing output is refused** without `--force` (**v0.15.0+**), and nothing is written:
 
   ```text
-  $ evnx template --input in.tmpl --output app.conf --no-gitignore
+  Error: config.yaml already exists, so nothing was written.
+    Replace it:  evnx template --input config.yaml.template --output config.yaml --force
+
+  evnx stopped before making changes (exit 2). Run one of the commands above.
+  ```
+
+  With `--force` it is replaced and keeps its mode. evnx says `Replaced app.conf`, and warns
+  when that mode lets other users read it:
+
+  ```text
+  $ evnx template --input in.tmpl --output app.conf --no-gitignore --force
   ...
   Replaced app.conf
   ! app.conf is readable by other users (mode 640); evnx keeps the mode you set
@@ -158,7 +167,7 @@ evnx template config.yaml.template -          # print on stdout, write no file
   $ evnx template --input in.tmpl --output .env
   Error: --output '.env' is the same file as the env file '.env'. Nothing was written; choose another --output.
 
-  No verdict: evnx did not finish. This is not a clean result.
+  No verdict: evnx stopped at the error above. This is not a clean result.
   ```
 
 - **A missing directory is an error** that names `--mkdir` (see below).
@@ -193,7 +202,7 @@ Define it there, or give it a fallback with {{NAME|default:value}}.
 To write unresolved placeholders through as they are: --allow-unresolved.
 Nothing was written to app.conf.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Before 0.11.0 this run wrote `cache: {{REDIS_URL}}` into `app.conf` and exited `0`. That
@@ -229,7 +238,7 @@ writing anything: whether the file would be created or replaced, through which
 link, and which directory `--mkdir` would create.
 
 ```console
-$ evnx template --input config.yaml.template --output config.yaml --dry-run
+$ evnx template --input config.yaml.template --output config.yaml --dry-run --allow-unresolved
 
   Generate config from template
 
@@ -238,9 +247,11 @@ $ evnx template --input config.yaml.template --output config.yaml --dry-run
 ! Variable 'REGION' referenced in template but not defined in .env
 Dry run: nothing was written.
   would create config.yaml
+  1 placeholder would be left unresolved
 ```
 
-The report for an output that exists, for one that is a symlink, and for stdout:
+Without `--allow-unresolved` the same dry run fails as the real run would, exit `2`. The
+report for an output that exists (with `--force`), for one that is a symlink, and for stdout:
 
 ```text
   would replace config.yaml
@@ -273,7 +284,7 @@ $ evnx template --input config.yaml.template --output deploy/k8s/config.yaml
 ...
 Error: Failed to write generated config to: deploy/k8s/config.yaml: the directory deploy/k8s does not exist. Add --mkdir to create it.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 With `--mkdir`, evnx creates the missing directories and names them:
@@ -514,7 +525,7 @@ Error: bad.tmpl has 3 filters evnx cannot apply:
 Filters: upper, lower, title, capitalize, bool, int, json, yaml, toml, sh, default:VALUE. They chain left to right.
 Nothing was written to app.yaml.
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Filter names are lowercase: `Upper` is not `upper`. The check applies to every
@@ -560,7 +571,7 @@ $ evnx template --input flags.tmpl --output flags.yaml
 ...
 Error: Failed to process template substitutions: Variable 'FEATURE_BETA' value 'enabled' is not a boolean for |bool: use true/yes/on/1/y or false/no/off/0/n
 
-No verdict: evnx did not finish. This is not a clean result.
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 Before 0.10.5 every value outside `true`, `yes` and `1` — `on`, `y`, `enabled`, a
@@ -638,13 +649,15 @@ evnx template --input config.yaml.template --output config.yaml --env-name produ
 
 ```bash
 #!/bin/bash
-# One template, one config per environment — each output added to .gitignore
+# One template, one config per environment — each output added to .gitignore.
+# --force replaces the configs a previous run wrote.
 for env in dev staging prod; do
   evnx template \
     --input config.yaml.template \
     --output "config.${env}.yaml" \
     --env-name "$env" \
     --gitignore \
+    --force \
     --quiet
 done
 ```
@@ -683,7 +696,7 @@ evnx template \
 | Code | Meaning | Use case |
 |------|---------|----------|
 | `0` | ✅ Written — or, with `--dry-run`, it would have been | Success in scripts/CI. Also returned when placeholders were written through with `--allow-unresolved` |
-| `2` | 🚨 Nothing was written | A missing template or env file, a bad line in the env file, an unknown filter, a bad `\|bool` or `\|int` value, an unresolved placeholder (without `--allow-unresolved`), a missing directory without `--mkdir`, an `--output` that is the template or the env file, I/O or permission errors |
+| `2` | 🚨 Nothing was written | An existing output without `--force`, a missing template or env file, a bad line in the env file, an unknown filter, a bad `\|bool` or `\|int` value, an unresolved placeholder (without `--allow-unresolved`), a missing directory without `--mkdir`, an `--output` that is the template or the env file, I/O or permission errors |
 
 `--dry-run` exits with the code the real run would.
 
