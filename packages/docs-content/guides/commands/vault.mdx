@@ -666,7 +666,7 @@ So deleting a vault does not merely hide the blobs. It destroys the wrapped key 
 - **Exit codes:** `0` when the command did what was asked, or found nothing to
   change (`already admin … nothing changed`). `2` for a refusal the CLI makes itself
   (the table above) and for bad arguments. Each refusal ends with
-  `No verdict: evnx did not finish. This is not a clean result.`
+  a `No verdict:` line (`No verdict: evnx stopped at the error above. This is not a clean result.`)
 - **v0.13.0+ — a request the server refuses exits `10`–`15`.** `10` not signed in or
   token refused, `11` forbidden (your role is too low, you are not a member, or the API
   token's scope), `12` plan limit reached (for example, a fourth vault on the Free
