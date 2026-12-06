@@ -3,13 +3,13 @@ title: "How .env reaches your tools: dotenv, source, uv and evnx run"
 section: reference
 order: 20
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
-excerpt: "alembic, celery, scripts and migration CLIs do not read .env by themselves. The ways teams hand values over today, what goes wrong with each, and what evnx run changes. Every claim checked against evnx 0.16.0 and uv 0.11."
+updatedAt: "2026-12-06"
+excerpt: "alembic, celery, scripts and migration CLIs do not read .env by themselves. The ways teams hand values over today, what goes wrong with each, and what evnx run changes. Every claim checked against evnx 0.16.1 and uv 0.11."
 difficulty: intermediate
 timeToComplete: "10 minutes"
 tags: ["run", "dotenv", "uv", "alembic", "celery", "python", "best-practices"]
 commands: ["run", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -74,7 +74,7 @@ evnx run --env-name test -- uv run pytest                     # .env.test
 evnx validate --env-name staging && evnx run --env-name staging -- uv run alembic upgrade head
 ```
 
-| Drawback above | What evnx does (all checked with 0.16.0) |
+| Drawback above | What evnx does (all checked with 0.16.1) |
 |---|---|
 | Loading code in every entry point | One wrapper for any command; no code change, works for tools you cannot edit |
 | Silent fall-back when the file is missing | Stops with an error naming the file and the environments that exist; nothing runs |
