@@ -15,7 +15,7 @@ prerequisites:
 draft: false
 ---
 
-`evnx scan` finds values that look like real secrets — provider keys, tokens, private keys, passwords in connection strings — before they leave your machine. A folder scan reads every file, not only `.env`, and in a git repository it counts what git would commit. It is built for pre-commit hooks, pre-push hooks and CI, and it never touches the network. Outputs on this page are from evnx 0.14.0 to 0.16.0; every section that changed in 0.16.0 was re-run on 0.16.0.
+`evnx scan` finds values that look like real secrets — provider keys, tokens, private keys, passwords in connection strings — before they leave your machine. A folder scan reads every file, not only `.env`, and in a git repository it counts what git would commit. It is built for pre-commit hooks, pre-push hooks and CI, and it never touches the network. Outputs on this page were checked against evnx 0.16.1.
 
 ---
 
@@ -514,6 +514,8 @@ hints in `context` and the earlier level in `confidence_before_context`:
 evnx scan
 ```
 
+In a repository with a remote, with two files committed, two staged and a git-ignored `.env`:
+
 ```text
   evnx scan  Checking for exposed secrets
 
@@ -589,7 +591,7 @@ evnx scan --format json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.16.0", "schema_version": 3, "ruleset": "builtin@0.16.0", "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 3, "ruleset": "builtin@0.16.1", "features": ["backup", "cloud", "migrate", "net"] },
   "schema_version": 3,
   "files_scanned": 7,
   "files": [
@@ -813,7 +815,7 @@ there once, and the gate fails only on what is new:
 
 ```text
 $ evnx scan --update-baseline
-✓ wrote /tmp/scandoc/.evnx/baseline.json with 9 finding(s); they are reported as known from now on
+✓ wrote .evnx/baseline.json: 9 entries (9 added, 0 removed); they are reported as known from now on
 ```
 
 `--update-baseline` writes `.evnx/baseline.json` (or the file named by `--baseline`) and
@@ -841,10 +843,12 @@ From then on:
 
 ```text
 $ evnx scan
+  …
   ✓  No new secrets
 
   7 files scanned
   ·  9 known (baseline) — not counted; -v lists them
+  ·  baseline .evnx/baseline.json accepts 9 findings
 ```
 
 A new secret fails the run as it should. `-v` lists every known finding, so the cleanup
@@ -1006,7 +1010,7 @@ history again:
 
 ```text
 $ evnx scan --history --update-baseline --reason fix-later
-✓ wrote .evnx/baseline.json with 3 finding(s); they are reported as known from now on
+✓ wrote .evnx/baseline.json: 3 entries (3 added, 0 removed); they are reported as known from now on
 
 $ git add .evnx && git commit -qm baseline
 $ evnx scan --history
