@@ -1,12 +1,12 @@
 ---
 title: "evnx 0.16.1: Fixes From a Review of Every Command"
-publishedAt: "2026-12-05" # TODO(release): set to the date v0.16.1 is tagged
-excerpt: "A patch release that makes 0.16 steadier: fixes from a review of every command, evnx-crypto 0.3, and three small opt-in additions for pre-commit hooks and the variable contract. No default changed for a script."
+publishedAt: "2026-12-06"
+excerpt: "A patch release that makes 0.16 steadier: fixes from a review of every command, evnx-crypto 0.3, and small opt-in additions for pre-commit hooks and the variable contract. No default changed, so 0.16.x scripts and CI keep working."
 author: "ajit"
 category: "release"
 tags: ["release", "cli", "pre-commit", "validate", "align", "scan", "spec", "evnx"]
 featured: false
-draft: true
+draft: false
 relatedSlugs:
   - "evnx-0-16-0-history-encoded-values-offboarding"
   - "git-hooks-pre-commit-prek-evnx"
@@ -16,19 +16,20 @@ evnx 0.16.1 is a patch release that makes 0.16 steadier. It has three parts:
 
 - **Fixes from a review of every command.** Most are small: a help text that did not match
   the command, a message that named the wrong next step, an exit code that differed from
-  the one documented. A few change what a command writes, and they are listed below.
+  the one documented. A few change what a command writes (env-file writes, scan baselines
+  and fingerprints, `run` and signals), and they are listed below.
 - **evnx-crypto 0.3** for evnx cloud, with the fixed curve25519-dalek.
 - **Small opt-in additions:** `--skip-without-env` on `validate` and `align`, the
   `evnx-align` pre-commit hook, and `[spec] hints`.
 
 ## Why it is a patch
 
-No existing flag, exit code or JSON key changed meaning. The new flags do nothing unless
-you pass them. The JSON documents gained optional keys (`suggested` in `spec check`,
+No flag was renamed or removed, no default changed, and no JSON key changed meaning, so
+0.16.x scripts and CI keep working. The new flags do nothing unless you pass them. The JSON documents gained optional keys (`suggested` in `spec check`,
 `long_aliases` in `commands --json`), and an added optional key keeps `schema_version` as it
 is. That rule is now written down in the evnx repository's `docs/STABILITY.md`.
 
-Two things can still show up in a script or a gate, so read them before you move the pin:
+A few things can still show up in a script or a gate, so read them before you move the pin:
 
 - `evnx validate` has a new **warning**, `public_secret_name`, for a secret-like name under
   a browser prefix such as `NEXT_PUBLIC_`. A gate with `--fail-on warning` can fail on it.
@@ -36,6 +37,10 @@ Two things can still show up in a script or a gate, so read them before you move
 - `evnx spec init`, `evnx init` and `evnx add` write **commented suggestions** under each
   `[vars.NAME]` in `.evnx.toml`. Comments change nothing evnx reads. `[spec] hints = false`
   or `spec init --no-hints` turns them off.
+- A few exit codes now match what the help always said: `evnx platform` with no Vercel
+  token exits `10` (it exited `2`), `evnx scan --staged` with a path that does not exist
+  exits `2` (it exited `0`), and `evnx align`, `evnx validate --fix` and `evnx sync` refuse a
+  read-only env file with exit `2`, as `set`, `remove` and `add` already did.
 
 ## Pre-commit hooks in a fresh clone
 
@@ -89,8 +94,9 @@ key below a `${KEY}` reference to it.
 
 ## A secret-like name under a public prefix
 
-`NEXT_PUBLIC_API_SECRET=changeme123` used to pass `validate`, because the value did not
-look real. The variable still ships to the browser once the real value is set:
+`NEXT_PUBLIC_API_SECRET=dev-only-value-1` used to pass `validate`, because the value did
+not look like a real secret. The variable still ships to the browser once the real value is
+set:
 
 ```console
 $ evnx validate
@@ -102,8 +108,10 @@ $ evnx validate
      →  Keep the secret on the server under a name without the public prefix; a value meant to be public is better named without SECRET, PASSWORD, PRIVATE, TOKEN or KEY
 
   1 warning
+  Docs: https://docs.evnx.dev/cli/commands/validate
 ```
 
+The warning alone leaves the exit code at `0`.
 Publishable, public, anon and site keys are left alone, and so are names ending in `_URL`,
 `_URI`, `_ENDPOINT`, `_MODE` or `_ENABLED`. An empty optional variable (`OPT=` with
 `required = false`) no longer counts as a placeholder.
@@ -157,6 +165,8 @@ the `env_prefix` and aliases applied. See [evnx init](/guides/commands/init#pyda
   says `create` for a key only the local file has.
 - `evnx doctor --fix --yes` is accepted, and `evnx spec init --dry-run` prints the contract
   and writes nothing.
+- `evnx add` masks the template values it reports (a URL's password included), and a name
+  the template already has with another value now reaches `.env` instead of neither file.
 - `evnx commands --json` lists each argument's other `--long` spellings in `long_aliases`.
 
 The full list is in the [changelog](/changelog).
