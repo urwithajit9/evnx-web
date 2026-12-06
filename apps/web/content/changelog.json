@@ -4,8 +4,8 @@
   "releases": [
     {
       "version": "0.16.1",
-      "date": "2026-12-05",
-      "summary": null,
+      "date": "2026-12-06",
+      "summary": "A patch release that makes 0.16 steadier: fixes from a review of every command (env-file writes, `scan` baselines and fingerprints, `run` signals, help text that matched behaviour), the evnx-crypto 0.3 upgrade, and small opt-in additions (`--skip-without-env`, the `evnx-align` hook, `[spec] hints`).",
       "highlights": [
         {
           "type": "feature",
