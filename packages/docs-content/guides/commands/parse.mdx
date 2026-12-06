@@ -9,7 +9,7 @@ difficulty: beginner
 timeToComplete: "5 minutes"
 tags: ["parse", "inspect", "keys", "json", "validate", "evnx"]
 commands: ["diff", "parse", "scan", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -135,14 +135,14 @@ evnx parse --format json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.15.0", "schema_version": 2, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 2, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "schema_version": 2,
   "file": "./.env",
   "entries": [
     { "key": "PORT", "line": 1, "empty": false, "placeholder": false, "secret": false,
       "quoted": "none", "exported": false, "multiline": false, "duplicate": false, "expands": false, "length": 4 },
     { "key": "DATABASE_URL", "line": 2, "empty": false, "placeholder": false, "secret": true,
-      "quoted": "none", "exported": false, "multiline": false, "duplicate": false, "expands": false, "length": 50 },
+      "quoted": "none", "exported": false, "multiline": false, "duplicate": false, "expands": false, "length": 46 },
     { "key": "API_KEY", "line": 3, "empty": true, "placeholder": false, "secret": true,
       "quoted": "none", "exported": false, "multiline": false, "duplicate": false, "expands": false, "length": 0 }
   ],
@@ -209,13 +209,15 @@ with its newlines shown as `\n`.
 
 `parse`'s JSON, with values, is one of the inputs
 [`evnx validate`](/guides/commands/validate#validating-without-a-file) reads, so a
-pipeline can check a file that only exists in memory:
+pipeline can check a file that only exists in memory. The template is still read from
+disk, so the folder needs a `.env.example`:
 
 ```bash
 evnx parse --format json --values | evnx validate --env - --input-format json
 ```
 
 ```text
+  …
   ✗  API_KEY looks like a placeholder
      <stdin>
 
@@ -226,6 +228,9 @@ evnx parse --format json --values | evnx validate --env - --input-format json
   ✗  STRIPE_KEY is too weak or predictable
      <stdin>
      →  Rotate STRIPE_KEY where it is issued, then replace it here
+
+  3 errors
+  …
 ```
 
 `--input-format json` is never guessed: a `.env` file whose first line happens to be `{`
