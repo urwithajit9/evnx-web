@@ -694,6 +694,10 @@ Corrected September 2026: this step previously ran `evnx install-hook` and quote
 average. There is no such command, and the number was invented. evnx deliberately does not
 write to `.git/hooks` — that directory is yours, it is not version-controlled, and a tool
 that silently installs itself there is hard to audit and harder to remove.
+
+Updated for evnx 0.16.1: evnx still never writes a hook on its own, but you can now ask it
+to. `evnx scan hook install` writes a marked `pre-commit` hook that runs
+`evnx scan --staged`, and `evnx scan hook uninstall` removes it.
 </Callout>
 
 Now you can't accidentally commit `.env` with real secrets.
