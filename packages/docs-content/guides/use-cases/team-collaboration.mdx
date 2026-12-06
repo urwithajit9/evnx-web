@@ -3,13 +3,13 @@ section: "use-cases"
 order: 2
 title: "Team Collaboration with evnx sync"
 publishedAt: "2026-03-06"
-updatedAt: "2026-11-20"
+updatedAt: "2026-12-06"
 excerpt: "Real-world patterns for using evnx sync with multiple developers: adding a variable, onboarding, merges, review, and the CI and pre-commit checks."
 difficulty: "intermediate"
 timeToComplete: "15 minutes"
 tags: ["sync", "team", "collaboration", "workflow", "onboarding"]
 commands: ["doctor", "remove", "scan", "set", "sync", "validate"]
-evnxVersion: "0.10.18"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/sync-basic
   - commands/sync
@@ -57,7 +57,8 @@ evnx set STRIPE_WEBHOOK_SECRET    # asks for the value, and does not echo it
 ```
 
 Leaving the value off keeps it out of her shell history. `set` writes `.env` only, so
-the template does not have the name yet; that is step 2.
+the template does not have the name yet; that is step 2. It keeps the previous file as
+`.env.bak` (`evnx undo .env` goes back to it) and adds `*.bak` to `.gitignore`.
 
 **Step 2: Alice previews the template change**
 
@@ -205,7 +206,7 @@ evnx validate
 ✓ All checks passed
 ```
 
-✅ **Bob is ready to code.**
+**Bob is ready to code.**
 
 <Callout type="tip" title="Document the onboarding flow">
 Add this to your README:
@@ -269,6 +270,20 @@ git commit -m "Resolve merge conflict in .env.example"
 git push
 ```
 
+```text
+┌─ Missing Variables ──────────────────────────────────────────────────────────┐
+│ Found 1 variable missing from .env:                                          │
+│   • STRIPE_WEBHOOK_SECRET                                                    │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+· no terminal: adding the template's values (placeholders where it has none)
+✓ Added 1 variable to .env
+```
+
+The name goes under `# Added by evnx sync` at the end of `.env`, or fills a
+`# STRIPE_WEBHOOK_SECRET=` placeholder in place if `.env` has one. The previous `.env`
+is kept as `.env.bak`, so `evnx undo .env` reverts just this change.
+
 <Callout type="success" title="Why this works">
 `.env.example` holds names and placeholders, no secrets, so a conflict in it is safe to
 resolve by hand.
@@ -326,7 +341,7 @@ Preview (`evnx sync --direction forward --dry-run`):
 ### Template for team notifications
 
 ```markdown
-**Environment update** 🔄
+**Environment update**
 
 A new environment variable has been added:
 
