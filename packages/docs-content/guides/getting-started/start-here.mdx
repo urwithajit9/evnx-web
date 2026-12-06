@@ -3,13 +3,13 @@ title: "Start here: pick your path"
 section: getting-started
 order: 1.5
 publishedAt: "2026-11-26"
-updatedAt: "2026-12-05"
+updatedAt: "2026-12-06"
 excerpt: "Three starting points: a new project, a project with a .env.example, or one with only a .env or config files. The usual way first, then evnx, and which guides fit your role."
 difficulty: beginner
 timeToComplete: "5 minutes"
 tags: ["getting-started", "init", "spec", "import"]
 commands: ["add custom", "add import", "doctor", "init", "scan", "set", "spec init", "sync", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -17,7 +17,7 @@ draft: false
 
 What you do first depends on what the project already has. Find your state below.
 Each one shows the usual way first, then the same with evnx. Every output is from a
-real run of evnx 0.16.0.
+real run of evnx 0.16.1.
 
 | Your project has | Go to |
 |---|---|
@@ -224,7 +224,7 @@ secret = true
 …
 ```
 
-The commented lines are suggestions (**v0.16.1**): uncomment one to make it so, or leave
+The commented lines are suggestions (**v0.16.1+**): uncomment one to make it so, or leave
 it. `evnx spec init --no-hints` writes only the lines without a `#`. See
 [field suggestions](/guides/commands/spec#field-suggestions).
 
@@ -286,6 +286,7 @@ evnx sync --yes
 ```
 
 ```text
+  config    .evnx.toml
   files     .env.development ↔ .env.example  (env from [defaults] env_name; no .env.development.example, so the project template)
 
   evnx sync  .env.development ↔ .env.example  (forward)
@@ -309,6 +310,7 @@ evnx add import config.json --dry-run
 ```
 
 ```text
+  config    .evnx.toml
   source key         →  NAME                →  status
   database.host      →  DATABASE__HOST      →  new
   database.password  →  DATABASE__PASSWORD  →  new
@@ -323,6 +325,8 @@ evnx add import config.json --yes
 ```
 
 ```text
+  config    .evnx.toml
+  .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
   ✓ added 3 variable(s) to [vars] in .evnx.toml
 ✓ Added 3 variables to .env
 ```
