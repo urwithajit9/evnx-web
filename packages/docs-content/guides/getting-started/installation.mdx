@@ -3,7 +3,7 @@ title: "Installing evnx"
 section: getting-started
 order: 1
 publishedAt: "2024-03-15"
-updatedAt: "2026-12-05"
+updatedAt: "2026-12-06"
 excerpt: "Get evnx running on macOS, Linux, or Windows in under two minutes. Includes pre-commit hook setup."
 difficulty: beginner
 timeToComplete: "2 minutes"
@@ -38,9 +38,10 @@ The script:
 4. **v0.11.0+** — with a signed-in GitHub CLI (`gh` 2.49+), verifies the archive's build
    provenance: one not built by evnx's release workflow from that tag is refused. Without
    `gh`, it says the check was skipped
-5. Installs to `/usr/local/bin` if you can write there, otherwise to `~/.local/bin`
-   if that folder exists. It does **not** edit your `PATH`; if `~/.local/bin` is not
-   on it, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile
+5. Installs to `/usr/local/bin` if you can write there, otherwise to `~/.local/bin`,
+   which it creates if missing (**v0.11.0+**). It does **not** edit your `PATH`; if
+   `~/.local/bin` is not on it, add `export PATH="$HOME/.local/bin:$PATH"` to your shell
+   profile
 
 Pin a version, or choose the folder:
 
@@ -313,7 +314,7 @@ cd your-project
 evnx doctor
 ```
 
-`doctor` runs six checks on the folder you are in and prints one line for each:
+`doctor` runs seven checks on the folder you are in and prints one line for each:
 
 - `.env` exists, is in `.gitignore`, and parses
 - `.env.example` exists and is tracked by git
@@ -321,6 +322,7 @@ evnx doctor
 - Docker configuration files
 - whether an AI coding agent configured in the project can read `.env`
 - file permissions on `.env` (`600` recommended)
+- env files and templates with an empty evnx section
 
 It exits `1` when a check fails. `evnx doctor --fix` repairs what it can: it adds the
 `.env*` lines to `.gitignore` and tightens the file's permissions. The
@@ -359,7 +361,7 @@ caught as well as one in an env file. Do not write a local hook with `entry: evn
 and `pass_filenames: false`: it scans the files on disk rather than what the commit
 records, and with `files: '\.env'` it runs only when an env file changes.
 
-evnx 0.16.1 ships eleven hooks:
+evnx 0.16.1 ships ten hooks:
 
 | Hook id | Runs | Guide |
 |---|---|---|
