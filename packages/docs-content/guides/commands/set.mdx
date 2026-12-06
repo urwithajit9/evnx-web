@@ -124,9 +124,9 @@ evnx warns that the value is in your shell's history and `ps`, and says what to 
 time:
 
 ```text
-! The value is on the command line, so your shell history has it. Next time leave it off and
-  type it when asked, or pipe it in: printf %s "$VALUE" | evnx set NAME
+! The value is on the command line, so your shell history has it. Next time leave it off and type it when asked, or pipe it in: printf %s "$VALUE" | evnx set NAME
 ✓ ./.env: DB_PASSWORD  added (value hidden)
+  backup ./.env.bak   undo: evnx undo .env
 ```
 
 ---
