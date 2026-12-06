@@ -3,13 +3,13 @@ title: "Cloud Sync in 10 Minutes"
 section: getting-started
 order: 6
 publishedAt: "2026-09-16"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "From no account to a .env pulled byte-identical on a second machine. Every encryption step happens locally — the server only ever holds ciphertext."
 difficulty: beginner
 timeToComplete: "10 minutes"
 tags: ["cloud", "sync", "getting-started", "encryption", "evnx"]
 commands: ["auth login", "auth register", "auth status", "cloud", "cloud history", "cloud link", "cloud pull", "cloud push", "update", "vault create"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -84,8 +84,11 @@ evnx vault create my-api --environment production
 ```text
   ✓ created my-api/production
 
-  Push a .env into it with:  evnx cloud push --vault my-api/production
+  Next:  evnx cloud push --vault my-api/production   (or bind this folder once with  evnx cloud link --vault my-api/production  and a bare  evnx cloud push  works)
 ```
+
+The `cloud link` in that line is written with `--vault`, which 0.16.1 does not accept. Give
+the vault as a plain argument, as in step 5.
 
 A fresh 256-bit key is generated on this machine and wrapped under your master key before it goes anywhere. The server stores only the wrapped form.
 
@@ -115,10 +118,12 @@ evnx cloud push
 Because this is a **production** vault and the file is the default `.env`, the push asks first:
 
 ```text
-  file      ./.env (default)
+  file      /home/you/projects/my-api/.env (default)
   ! pushing to a production vault from ./.env — pass --env-name or --env if that is not what you meant
 Push ./.env into production vault my-api/production? [y/N]
 ```
+
+The `file` line shows the full path, so it is clear which folder the file came from.
 
 Answer `y`. The question is there because a forgotten `--env` is how development secrets end up in production. Keep production values in `.env.production` and the push picks that file up without asking. In a script with no terminal, add `--yes` or name the file with `--env`.
 
@@ -138,11 +143,13 @@ evnx cloud pull --vault my-api/production
 ```
 
 ```text
-  file      ./.env (default)
-  ! writing to a production vault from ./.env — pass --env-name or --env if that is not what you meant
+  file      /home/you/projects/my-api/.env (default)
   ✓ pulled version 1 of my-api/production into ./.env
 ! '.env' may contain secrets and is not in .gitignore
 ```
+
+When `.env` is already there with other content, `pull` asks before it replaces it and
+keeps the old file as a `.bak`.
 
 In a git repository, `pull` checks that the file it wrote is ignored. On a terminal it offers to add it to `.gitignore`; `--gitignore` adds it without asking.
 
