@@ -3,13 +3,13 @@ title: "Open-source maintainers: a safe .env setup for contributors"
 section: use-cases
 order: 26
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-06"
 excerpt: "Give contributors a .env.example they can trust, a one-minute first run, a pre-commit scan, and a CI check that works on fork pull requests without secrets. Scan the history before you make a private repository public."
 difficulty: beginner
 timeToComplete: "25 minutes"
 tags: ["open-source", "contributors", "pre-commit", "github-actions", "scan", "history"]
 commands: ["doctor", "init", "scan", "scan hook install", "set", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -19,7 +19,7 @@ In an open-source project, strangers copy your setup instructions and open pull
 requests. Two things go wrong again and again: a contributor commits a real key by
 accident, and a new contributor cannot tell which variables the app needs.
 
-This guide sets up both ends. Every evnx output below is from a real run of evnx 0.16.0
+This guide sets up both ends. Every evnx output below is from a real run of evnx 0.16.1
 in a scratch Express project called `tinyhook`. Keys are built at run time and shortened
 here.
 
@@ -64,8 +64,10 @@ $ evnx init --yes
 ```
 
 `init` kept your template, created a private `.env`, wrote the git-ignore lines and
-recorded one `[vars]` entry per name. Open `.evnx.toml` and review it. Mark optional
-names and add descriptions, because contributors read this file:
+recorded one `[vars]` entry per name, with the fields it could not infer listed as
+commented-out lines (`# description = ""`, `# format = …`). Open `.evnx.toml` and
+review it. Mark optional names and add descriptions, because contributors read this
+file:
 
 ```toml
 [vars.GITHUB_TOKEN]
@@ -156,13 +158,13 @@ random string works", tell contributors to use a long one, for example
 `openssl rand -hex 16`. A 32-character hex value passed.
 </Callout>
 
-<Callout type="warning" title="An optional name that is empty still fails">
-In the contract `GITHUB_TOKEN` has `required = false`, but a line `GITHUB_TOKEN=` in
-`.env` is still reported as `looks like a placeholder`. Ignoring that issue type moves
-the report to `is too weak or predictable`, so it does not help. What does pass: the
-name **absent** from `.env`. Contributors who skip the optional token can delete that
-line, or you can leave optional names out of `.env.example` as a comment
-(`# GITHUB_TOKEN=`). Treat this as a known gap until it is fixed.
+<Callout type="warning" title="An empty optional token still fails">
+Since 0.16.1 an empty value for a name with `required = false` is no longer called a
+placeholder. A name that looks like a secret is still checked for strength, though, so
+`GITHUB_TOKEN=` with `required = false` is reported as
+`GITHUB_TOKEN is too weak or predictable` (exit 1). What does pass: the name **absent**
+from `.env`. Contributors who skip the optional token can delete that line, or you can
+leave optional names out of `.env.example` as a comment (`# GITHUB_TOKEN=`).
 </Callout>
 
 ---
@@ -200,6 +202,7 @@ evnx — Secret Scanner (installed evnx)...................................Faile
 
   ✗  Stripe Secret Key (LIVE)                    critical
      src/oops.js:1  sk_live_…c8
+     !  matches a live key format, not a placeholder
      →  revoke at https://dashboard.stripe.com/apikeys
 
   1 finding  ·  1 critical
@@ -253,7 +256,7 @@ jobs:
   either, so a fixtures folder with fake keys needs an inline `evnx:allow` comment.
 - `sync --check --skip-without-env` checks the template against the contract. A CI
   checkout has no `.env`, so without that flag the step fails. I ran it in a fresh
-  clone: `✓ .env.example declares every required variable (2)`.
+  clone: `✓ .env.example declares every required variable (3)`.
 - `permissions: contents: read` keeps the token small even on branches in your own
   repository.
 
@@ -298,18 +301,21 @@ $ evnx scan --history
 
 Next steps:
   1. Revoke or rotate the keys above — assume they are compromised
-  2. Remove them from history: git filter-repo --path deploy.cfg --invert-paths
+  2. Remove the keys from the history of deploy.cfg: git filter-repo --replace-text keys.txt, with one line per key in keys.txt: <the key>==>REMOVED
   3. Force push, after coordinating with everyone who has a clone
 ```
 
 The disk scan was clean and the history scan was not: the file was added in one commit
-and deleted in the next.
+and deleted in the next. The advice fits the file and the repository (**v0.16.1+**): for
+a source file such as `deploy.cfg` it removes the key and keeps the file (an env file
+or a key file is removed whole), a repository with no remote is not told to force push,
+and commits that were never pushed get `git rebase -i` instead of `git filter-repo`.
 
 A checklist:
 
 1. Run `evnx scan --history all` so every branch and tag is read, not just `HEAD`.
 2. **Rotate every key it finds first.** Rewriting history does not un-leak a key.
-3. Rewrite history with `git filter-repo`, as the output says, or start a new
+3. Rewrite history as the output says, or start a new
    repository from a clean tree if the history is not worth keeping.
 4. Run `evnx scan --history` again until it is clean.
 5. Add the hook (section 3) and the CI check (section 4) before the first outside pull
@@ -348,7 +354,7 @@ Add a `CLAUDE.md` and `.claude/settings.json`, and the same check warns:
   1 warning  ·  5 checks passed
 ```
 
-It names the rule to add but did not add it: `evnx doctor --fix` printed the same
+It names the rule to add but does not add it: `evnx doctor --fix` printed the same
 warning and left `.claude/settings.json` unchanged. Add the two `deny` entries by hand
 and commit the file. As the output says, a deny rule on file reads does not stop an
 agent that is allowed to run shell commands. The full picture is in
@@ -388,7 +394,7 @@ are scanned for secrets automatically.
 | `init` says `.env.example holds what looks like a real credential` | A value in the template looks live. Replace it with `user:password` style filler |
 | `set --fill` exits 4 | No terminal. Use `evnx set NAME=VALUE`, or pipe the value in |
 | `WEBHOOK_SECRET is too weak or predictable` | Use a longer random value, such as `openssl rand -hex 16` |
-| An optional empty name fails `validate` | Delete its line from `.env`, or comment it out in `.env.example` |
+| An optional empty token fails `validate` as too weak | Delete its line from `.env`, or comment it out in `.env.example` |
 | The pre-commit hook says evnx is not found | `evnx-scan-installed` needs evnx on `PATH`. Install it, or use the `evnx-scan` hook, which builds it |
 | CI step `sync --check` exits 2 | A checkout has no `.env`. Add `--skip-without-env` |
 | A fork PR's workflow does not start | It may be waiting for a maintainer to approve it |
