@@ -3,13 +3,13 @@ section: "concepts"
 order: 1
 title: "How evnx migrate works"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Understand the evnx migration pipeline: source loading, filtering, key transforms, and how each destination is handled."
 difficulty: "beginner"
 timeToComplete: "8 minutes"
 tags: ["migrate", "concepts", "secrets", "pipeline"]
 commands: ["backup", "convert", "migrate", "scan", "validate"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -96,6 +96,8 @@ A filter that leaves nothing is an error (exit 2), not an empty migration:
 Error: every one of the 6 variable(s) in .env was filtered out, so there is nothing to migrate.
 
 Check --include / --exclude: a pattern that matches nothing leaves the destination untouched.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 ---
@@ -189,7 +191,7 @@ Run again, these commands replace the values already there — `--force` for Ver
 
 - How many secrets were loaded
 - How many remain after filtering
-- What the destination and configuration would be (for AWS, the first 300 characters of the JSON payload)
+- What the destination and configuration would be (for AWS, the first 300 characters of the JSON payload, with every value shown as `<hidden>`)
 
 No file is written, no command is printed, no API call is made — not even for GitHub Actions, which is why a dry run cannot tell you which GitHub secrets already exist.
 
@@ -207,9 +209,18 @@ evnx migrate \
 
 · AWS Secrets Manager migration
 
-Dry-run — would upload to AWS Secrets Manager:
+Dry-run — would print commands for AWS Secrets Manager:
   Secret name : prod/myapp/config
   Secrets     : 1
+
+  JSON preview (first 300 chars; values hidden):
+  {
+  "DB_URL": "<hidden>"
+}
+
+Summary:
+  ·  1 secret(s) previewed
+     dry run — nothing was uploaded and nothing was written
 …
 ```
 
@@ -224,7 +235,7 @@ When migrating to GitHub Actions, evnx checks which secrets already exist in the
 | Secret already exists | In a terminal, asks "overwrite?" (Enter means no) | `--skip-existing` to skip all / `--overwrite` to overwrite all |
 | Secret does not exist | Upload | — |
 
-`--yes` skips "Proceed with migration?" so the upload can run without a terminal, but it never answers "overwrite?". With `--yes` and neither `--skip-existing` nor `--overwrite`, an existing secret stops the run (exit 2) before anything is uploaded.
+`--yes` skips "Proceed with migration?" so the upload can run without a terminal, but it never answers "overwrite?". With `--yes` and neither `--skip-existing` nor `--overwrite`, an existing secret stops the run (exit 2) before anything is uploaded, and the run ends with "evnx stopped before making changes" (**v0.16.1**; it said "No verdict" before).
 
 <Callout type="warning">
   <strong>Changed in 0.10.10.</strong> evnx read only the first 30 names and compared them case-sensitively, so <code>--skip-existing</code> (and <code>--yes</code> without <code>--overwrite</code>) replaced existing secrets past the 30th, or spelled in another case. Both now leave them alone.
