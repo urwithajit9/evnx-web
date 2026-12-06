@@ -61,8 +61,11 @@ and the commands that read it print `config    .evnx.toml` first.
 
 Without `--yes`, `add` shows what it will write and asks first:
 
-```console
-$ evnx add service postgresql
+```bash
+evnx add service postgresql
+```
+
+```text
   config    .evnx.toml
 
   evnx add  Add environment variables to existing .env files
@@ -232,8 +235,11 @@ terminal, so give `--yes`, or `--dry-run` to check first. `--json` prints the
 result as one document for a script to read. Without either, `add` stops with
 exit code 4 and prints the command to run:
 
-```console
-$ evnx add service twilio
+```bash
+evnx add service twilio
+```
+
+```text
   config    .evnx.toml
 
   evnx add  Add environment variables to existing .env files
