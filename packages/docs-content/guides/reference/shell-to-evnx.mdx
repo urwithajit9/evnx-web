@@ -3,13 +3,13 @@ section: "reference"
 order: 19
 title: "From shell to evnx: the commands that replace cat, sed, cp and source"
 publishedAt: "2026-11-20"
-updatedAt: "2026-11-27"
+updatedAt: "2026-12-06"
 excerpt: "The shell lines people use on .env files, each next to the evnx command that does the same job, and what evnx adds: file modes, .gitignore, hidden input, the template kept in step."
 difficulty: "beginner"
 timeToComplete: "8 minutes"
 tags: ["reference", "shell", "set", "get", "init", "doctor", "run", "cheat-sheet"]
 commands: ["add service", "cloud pull", "cloud push", "cloud run", "convert", "diff", "doctor", "get", "init", "remove", "restore", "run", "scan", "scan hook install", "scan hook status", "set", "sync", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -31,7 +31,7 @@ the evnx version adds. Where the shell is just as good, it says that too.
 |---|---|---|---|
 | New project, no files yet | `touch .env .env.example`<br/>`echo .env >> .gitignore` | `evnx init --yes` | `.env` is mode `0600`; `.gitignore` gets `.env*` with `!.env*.example`, so `.env.production` is covered too; `.evnx.toml` records the names `evnx validate` checks |
 | A fresh clone has only the template | `cp .env.example .env` | `evnx init --yes` | The copy is `0600` (`cp` uses your umask, often `0644`) and `.gitignore` is checked. Run twice, it says the project is already set up |
-| Variables for a service | `cat >> .env.example << 'EOF'`<br/>`REDIS_URL=…` then the same for `.env` | `evnx add service redis --yes` | Both files, under one heading, with no name added twice |
+| Variables for a service | `cat >> .env.example << 'EOF'`<br/>`REDIS_URL=…` then the same for `.env` | `evnx add service redis --yes` | Both files, under one heading, with no name added twice; a `# REDIS_URL=` placeholder is filled where it stands, and the old `.env` is kept as `.env.bak` for `evnx undo` |
 | Your own variables | `echo 'API_URL=…' >> .env`<br/>`echo 'API_URL=' >> .env.example` | `evnx add custom API_URL=https://api.example.com --yes` | The value goes into `.env` only; the template gets a placeholder |
 | A stack | copy a README's list by hand | `evnx init --with nextjs,postgresql,stripe --yes` | 56 components; `evnx init --list-components` shows them |
 | Settings in a config file | retype each key as `NAME=value` | `evnx add import config.json` | JSON, YAML, `.properties`, INI, CSV and `web.config`; `--dry-run` shows each key's new name first. See [Import config into .env](/guides/use-cases/import-config-into-env) |
@@ -59,8 +59,8 @@ evnx validate --fix           # fills the app's own secrets, lists what you must
 
 | Job | Shell | evnx | What evnx adds |
 |---|---|---|---|
-| Change a value | `sed -i 's/^PORT=.*/PORT=8080/' .env` | `evnx set PORT=8080 --yes` | Comments, quoting, `export` and order are kept; the old file is kept once as `.env.bak` |
-| Add a value | `echo 'PORT=8080' >> .env` | `evnx set PORT=8080` | No second `PORT=` line if one exists (dotenv uses the last, so a duplicate silently wins) |
+| Change a value | `sed -i 's/^PORT=.*/PORT=8080/' .env` | `evnx set PORT=8080 --yes` | Comments, quoting, `export` and order are kept; the old file is kept once as `.env.bak`, and in a git repository `*.bak` goes into `.gitignore` |
+| Add a value | `echo 'PORT=8080' >> .env` | `evnx set PORT=8080` | No second `PORT=` line if one exists (dotenv uses the last, so a duplicate silently wins); a `# PORT=` placeholder that `evnx align` left is filled where it stands |
 | Only if not set | `grep -q '^LOG_LEVEL=' .env \|\| echo 'LOG_LEVEL=info' >> .env` | `evnx set LOG_LEVEL=info --if-missing` | One command, exit `0` either way |
 | A secret | `read -rs T; echo "API_TOKEN=$T" >> .env` | `evnx set API_TOKEN` | Asked with no echo at a terminal; from a pipe in a script. Never in history or `ps` |
 | Fill in every placeholder | open `.env` and look for `YOUR_KEY_HERE` | `evnx set --fill` | Asks for each empty or placeholder value in file order, a secret with no echo; Enter skips one, and it writes once at the end. `--dry-run` lists the names |
@@ -68,7 +68,7 @@ evnx validate --fix           # fills the app's own secrets, lists what you must
 | Read one value | `grep '^PORT=' .env \| cut -d= -f2-` | `evnx get PORT` | Handles quotes and `export`. A secret prints only with `--reveal` |
 | Is it set? | `grep -q '^DATABASE_URL=' .env` | `evnx get --exists DATABASE_URL` | Exit `0` or `1`, nothing printed |
 | Remove a name everywhere | `sed -i '/^OLD_KEY=/d' .env .env.example` | `evnx remove OLD_KEY --all` | Also every `.env.*` file and the `.evnx.toml` contract; a backup is kept |
-| Take it back | `cp .env.bak .env` | `evnx undo .env` | Restores the backup evnx recorded for its last change to that file, after showing what comes back and asking (`--yes` in a script) |
+| Take it back | `cp .env.bak .env` | `evnx undo .env` | Restores the backup evnx recorded for its last change to that file (by `set`, `add`, `sync` and the other commands that write it), after showing what comes back and asking (`--yes` in a script) |
 
 ```bash
 # A secret from a script, without putting it in argv:
@@ -134,7 +134,7 @@ evnx scan hook status
 |---|---|---|---|
 | Run with `.env` loaded | `set -a; . ./.env; set +a; npm start` | `evnx run -- npm start` | The file is read as data. `source` runs it as shell code, so a `$(…)` in a value runs too |
 | Same, one line | `export $(cat .env \| xargs) && ./deploy.sh` | `evnx run -- ./deploy.sh` | Values with spaces or `#` survive; your shell's own environment is left alone |
-| JSON for a tool | a `jq -R` pipeline | `evnx convert --to json` | 14 targets; `evnx convert --to kubernetes --name app` writes a `0600` Secret manifest |
+| JSON for a tool | a `jq -R` pipeline | `evnx convert --to json` | 15 targets; `evnx convert --to kubernetes --name app -o secret.yaml` writes a `0600` Secret manifest |
 | Encrypted copy | `gpg -c .env` | `evnx backup .env --output .env.backup.enc` | `evnx restore` checks the file before writing, and writes `0600` |
 
 <Callout type="tip" title="Where the shell is just as good">
