@@ -3,13 +3,13 @@ title: "Node backends: Hono and Express"
 section: use-cases
 order: 27
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-01"
+updatedAt: "2026-12-06"
 excerpt: "Set up evnx for a Hono or Express API: what init detects, reading the names your TypeScript actually uses, how node --env-file compares with evnx run, plus validation, hooks, CI and deploy."
 difficulty: beginner
 timeToComplete: "20 minutes"
 tags: ["node", "hono", "express", "typescript", "backend", "api"]
 commands: ["add custom", "convert", "doctor", "init", "migrate", "remove", "run", "scan", "scan hook install", "set", "sync", "validate"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -19,7 +19,7 @@ A Node API has no framework that loads `.env` for you. Next.js does it, Vite doe
 Hono and Express do not. So the first question is not "which file", it is "who reads
 it". This guide answers that for Hono and Express, then adds the checks evnx gives you.
 
-Every evnx output below is from a real run of evnx 0.16.0 on small scratch projects,
+Every evnx output below is from a real run of evnx 0.16.1 on small scratch projects,
 with Node.js 22. Secret values are generated at run time and not shown.
 
 | Step | The usual way | With evnx |
@@ -114,7 +114,9 @@ evnx init --from-source --yes
 ```
 
 The new `.env.example` has comments and sensible placeholders for names it recognises
-(`JWT_SECRET`, `DATABASE_URL`) and an empty value for the one it does not (`LOG_LEVEL`):
+(`JWT_SECRET`, `DATABASE_URL`) and an empty value for the one it does not (`LOG_LEVEL`).
+The code gives `LOG_LEVEL` a default (`|| "info"`), so `.evnx.toml` marks it
+`required = false`:
 
 ```bash
 # ── Security ──
@@ -265,17 +267,19 @@ approaches compare, see
 $ evnx validate
   ✗  JWT_SECRET looks like a placeholder
      ./.env
-  ✗  LOG_LEVEL looks like a placeholder
-     ./.env
-  2 errors
-Validation failed: 2 errors
+     ·  fixable with --fix
+
+  1 error
+…
+Validation failed: 1 error
 ```
 
-Fill the placeholders and run it again:
+`LOG_LEVEL=` is empty, but it is optional in the contract, so it passes (**v0.16.1+**;
+0.16.0 reported it as a placeholder). An empty value is still a placeholder for a
+required name, or for a name with no contract. Fill the placeholder and run it again:
 
 ```bash
 evnx set JWT_SECRET            # asks without echo
-evnx set LOG_LEVEL=info
 evnx validate
 ```
 
@@ -283,6 +287,10 @@ evnx validate
 ✓ All required variables present
 ✓ All checks passed
 ```
+
+With no terminal, pipe the value in and confirm the change:
+`printf %s "$VALUE" | evnx set JWT_SECRET --yes`. `set` keeps the previous file as
+`.env.bak` (`evnx undo .env` restores it).
 
 `validate` also checks formats by name: `DATABASE_URL` should be a URL, `PORT` a number
 from 1 to 65535. A script that should check first and then start:
@@ -296,13 +304,6 @@ from 1 to 65535. A script that should check first and then start:
 ```
 
 `&&` stops the start when `validate` exits 1.
-
-<Callout type="warning" title="An empty optional name is still an error">
-`LOG_LEVEL=` is marked `required = false` in the contract, because the code has a
-default. `validate` reports it anyway: `LOG_LEVEL looks like a placeholder`. Give it a
-value, or delete the line from `.env`. A name that is absent passes. This is a gap in
-0.16.0.
-</Callout>
 
 Express with schema validation (a `zod` parse at startup) is still worth keeping:
 `evnx validate` checks the **file** before the process starts, the schema checks the
@@ -381,7 +382,7 @@ no `.env`:
 ```console
 $ evnx sync --check --skip-without-env
 · .env not found: checking .env.example against the contract ([vars] in .evnx.toml)
-✓ .env.example declares every required variable (2)
+✓ .env.example declares every required variable (4)
 ```
 
 ---
@@ -409,7 +410,7 @@ environment:
 
 `convert` formats are `json`, `yaml`, `shell`, `dotenv`, `aws-secrets`, `gcp-secrets`,
 `azure-keyvault`, `github`, `docker-compose`, `kubernetes`, `terraform`, `doppler`,
-`heroku` and `vercel`. `--exclude` and `--include` take name globs.
+`heroku`, `vercel` and `railway` (experimental). `--exclude` and `--include` take name globs.
 
 `migrate` prints the destination's own commands and contacts nothing, except for
 `--to github`, which uploads. The AWS output is a script that writes your values to a
@@ -440,7 +441,7 @@ several apps in one repository, see
 | `evnx run` stops with `.env sets NODE_OPTIONS` | Unsafe names are refused. Remove the line, `--exclude` it, or pass `--allow-unsafe-names` |
 | `init` proposed names my code never reads | Detection is by dependency. Use `evnx init --from-source` |
 | `--from-source` missed a name | It reads `process.env.X`, destructuring and `process.env["X"]`. A dynamic `process.env[key]` is invisible; add the name with `evnx add custom NAME` |
-| `validate` flags an optional empty name | Give it a value or delete the line from `.env` |
+| `validate` flags an empty name as a placeholder | The name is required, or has no `[vars]` entry. Give it a value, or mark it `required = false` in `.evnx.toml` |
 | `--env-file` does nothing on an old Node | It needs Node 20.6 or later; `--env-file-if-exists` needs 22.9 |
 
 ## Sources
