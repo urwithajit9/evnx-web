@@ -3,13 +3,13 @@ section: "commands"
 order: 6
 title: "evnx migrate"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-06"
 excerpt: "Generate the commands that move your .env into a cloud secret manager. evnx writes them out; you run them. GitHub Actions is the one destination it uploads to directly."
 difficulty: "intermediate"
 timeToComplete: "10 minutes"
 tags: ["migrate", "reference", "cli", "secrets", "cloud"]
 commands: ["cloud run", "convert", "migrate", "platform push", "scan", "validate"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - getting-started/sync-basic
@@ -151,6 +151,8 @@ Error: Vercel cannot hold this name: names there are letters, digits and _, not 
   my-key
 
 Nothing was printed or sent. Rename it in the env file, or leave it out with --exclude.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
 `github`, `vercel`, `heroku`, `doppler`, `railway` and `infisical` take letters,
@@ -303,8 +305,8 @@ One command per variable; the value goes to `vercel env add` on stdin, so it is
 not an argument:
 
 ```text
-printf '%s' 'postgres://user:pw@db/app' | vercel env add DATABASE_URL production --project my-app --yes
-printf '%s' 'sk_live_abc123' | vercel env add API_KEY production --project my-app --yes
+printf '%s' 'postgres://user:pw@db/app' | vercel env add DATABASE_URL production --project my-app --sensitive --yes
+printf '%s' 'sk_live_abc123' | vercel env add API_KEY production --project my-app --sensitive --yes
 ```
 
 **v0.13.0+** — a variable whose name or value looks secret gets `--sensitive`, so Vercel
@@ -397,7 +399,9 @@ evnx migrate --to github --repo owner/repo
   without `--yes`, evnx stops before contacting GitHub.
 - **Secrets that already exist:** `--skip-existing` leaves them, `--overwrite`
   replaces them. `--yes` never answers "overwrite?" — with neither flag, an
-  existing secret is an error and nothing is uploaded. evnx reads every page of
+  existing secret is an error and nothing is uploaded. **v0.16.1**: that run, and one
+  stopped because GitHub listed too many secrets, end with "evnx stopped before making
+  changes" instead of "No verdict". evnx reads every page of
   the repository's secrets and compares names as GitHub stores them (uppercase).
 - **Names GitHub refuses** — those starting with `GITHUB_` — and values over 48 KB
   are refused before any request.
@@ -441,7 +445,7 @@ nothing under it.
 
 ```text
 $ evnx migrate --to gcp-secret-manager --project demo-app -o upload.sh --no-gitignore
-  evnx migrate  convert writes a file; migrate talks to a provider
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
 
 
 ✓ Loaded 2 secrets from .env
