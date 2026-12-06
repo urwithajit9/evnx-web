@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "evnx_version": "0.16.1",
+  "evnx_version": "0.16.0",
   "features": [
     "backup",
     "cloud",
@@ -18,7 +18,7 @@
     },
     {
       "name": "add",
-      "about": "Add environment variables to existing .env files.",
+      "about": "Add environment variables to existing .env files",
       "aliases": [],
       "guide": "/guides/commands/add",
       "guide_draft": false,
@@ -421,7 +421,7 @@
     },
     {
       "name": "cloud",
-      "about": "Sync encrypted .env files with evnx cloud",
+      "about": "Sync encrypted .env files with evnx cloud.",
       "aliases": [],
       "guide": "/guides/commands/cloud",
       "guide_draft": false,
@@ -478,7 +478,7 @@
     },
     {
       "name": "platform",
-      "about": "Compare or sync .env with a hosting platform's variables (Vercel)",
+      "about": "Compare or sync .env with a hosting platform's variables (Vercel).",
       "aliases": [],
       "guide": "/guides/commands/platform",
       "guide_draft": false,
