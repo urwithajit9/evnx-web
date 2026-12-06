@@ -3,13 +3,13 @@ section: "use-cases"
 order: 2
 title: "Migrate to AWS Secrets Manager"
 publishedAt: "2026-03-05"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-06"
 excerpt: "Generate ready-to-run AWS CLI commands to store your .env secrets in AWS Secrets Manager as a single JSON secret."
 difficulty: "beginner"
 timeToComplete: "10 minutes"
 tags: ["migrate", "aws", "secrets-manager", "cli"]
 commands: ["convert", "migrate", "validate"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - reference/concepts-migrate-intro
@@ -84,10 +84,12 @@ If `--secret-name` is omitted, evnx asks for it in a terminal. Without a termina
 
 ```text
 Error: AWS secret name (e.g. prod/myapp/config) is required. Pass `--secret-name`.
-  evnx would normally ask, but stdin is not a terminal.
+  evnx would normally ask, but there is no terminal to ask in.
 ```
 
-`--dry-run` never asks: without `--secret-name` it stops the same way (exit 2), because the preview would otherwise show a placeholder where the name should be.
+`--dry-run` never asks. Without `--secret-name` it still previews, shows
+`Secret name : <--secret-name not set>`, and ends with `A real run needs --secret-name.`
+(exit 0).
 
 The output on this page comes from a `.env` with 12 variables, four of them local-only (`*_LOCAL`, `*_TEST`, `*_DEV`).
 
@@ -102,7 +104,7 @@ evnx validate --strict
 </Step>
 
 <Step title="Preview the migration">
-`--dry-run` shows the secret name, the count, and the first 300 characters of the JSON payload, without printing the commands.
+`--dry-run` shows the secret name, the count, and the first 300 characters of the JSON payload with every value hidden, without printing the commands.
 
 ```bash
 evnx migrate \
@@ -112,6 +114,9 @@ evnx migrate \
 ```
 
 ```text
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
+
+
 ✓ Loaded 12 secrets from .env
 
 · AWS Secrets Manager migration
@@ -120,15 +125,19 @@ Dry-run — would print commands for AWS Secrets Manager:
   Secret name : prod/myapp/config
   Secrets     : 12
 
-  JSON preview (first 300 chars):
+  JSON preview (first 300 chars; values hidden):
   {
-  "DATABASE_URL": "postgres://user:pass@host:5432/db",
-  "STRIPE_SECRET_KEY": "sk_live_51Hx2EXAMPLEkey0000000000",
-  "STRIPE_WEBHOOK_SECRET": "whsec_EXAMPLE0000000000000000",
-  "REDIS_URL": "redis://cache.internal:6379/0",
-  "JWT_SECRET": "4f9c2e1a7b3d8e6f0a5c9b2d7e1f3a8c",
-  "SENDGRID_API_KEY": "
-  … (299 more chars)
+  "DATABASE_URL": "<hidden>",
+  "STRIPE_SECRET_KEY": "<hidden>",
+  "STRIPE_WEBHOOK_SECRET": "<hidden>",
+  "REDIS_URL": "<hidden>",
+  "JWT_SECRET": "<hidden>",
+  "SENDGRID_API_KEY": "<hidden>",
+  "SENTRY_DSN": "<hidden>",
+  "LOG_LEVEL": "<hidden>",
+  "DATABASE_URL_LOCAL": "<hidden>",
+  "API_URL_TES
+  … (76 more chars)
 
 Summary:
   ·  12 secret(s) previewed
@@ -168,6 +177,9 @@ evnx migrate \
 ```
 
 ```text
+  evnx migrate  prints a provider's own commands, or uploads to GitHub
+
+
 ✓ Loaded 12 secrets from .env
 · After filtering: 8 of 12 secrets remain.
 
