@@ -94,7 +94,7 @@ export function apiUrl(path = "/"): string {
  * ⚠️ THE HOSTNAME THAT ACTUALLY SERVES CONTENT. Measured, not assumed.
  *
  * ```
- * https://evnx.dev  →  307  →  https://www.evnx.dev/
+ * https://evnx.dev  →  301  →  https://www.evnx.dev/      (Cloudflare Redirect Rule)
  * ```
  *
  * So `www` is where pages live, and the apex is a redirect. Everything else in
@@ -105,24 +105,28 @@ export function apiUrl(path = "/"): string {
  * This is set to the host that *resolves*, so a canonical tag never points at
  * a redirect. It is not a judgement about which host is nicer.
  *
+ * ⓘ On Vercel the apex hop was a 307 (temporary). Since the move to Cloudflare
+ * Pages it is a Redirect Rule that answers 301, which lets Google consolidate
+ * on www. The rule skips `/install.sh`, so `curl https://evnx.dev/install.sh`
+ * works without `-L`. See docs/hosting/cloudflare-pages.md.
+ *
  * ### ⚠️ Flipping to the apex — read before you do it
  *
  * Schedule 3.2 wants the apex (`evnx.dev`) canonical, and the apex is what the
  * CLI, the docs and the install command all print. Flipping is correct. It is
  * also **two changes that must happen together, in this order**:
  *
- *   1. **In the Vercel dashboard**, change the domain redirect from
- *      `evnx.dev → www.evnx.dev` to `www.evnx.dev → evnx.dev`, and make it
- *      **308/301, not 307**. The current 307 is *temporary*, which tells
- *      Google to keep indexing the apex rather than consolidating onto one
- *      host — half the reason the equity is split.
- *   2. Set `NEXT_PUBLIC_CANONICAL_HOST=https://evnx.dev` and redeploy.
+ *   1. **In the Cloudflare dashboard**, reverse the Redirect Rule to
+ *      `www.evnx.dev → evnx.dev` (301).
+ *   2. Set `NEXT_PUBLIC_CANONICAL_HOST=https://evnx.dev` on the Pages project
+ *      and redeploy. Also change the `www.evnx.dev` destinations in
+ *      apps/docs/public/_redirects.
  *
- * ⛔ **Do NOT add a `www → apex` redirect to `next.config.js`.** The apex→www
- * hop lives at Vercel's edge, above the application. A redirect in the app
- * would send www→apex, Vercel would send apex→www, and the site would loop
- * until the browser gives up. The redirect direction is changed in one place:
- * Vercel's domain settings.
+ * ⛔ **Do NOT add a host redirect to `public/_redirects`.** Pages' _redirects
+ * cannot match on hostname, and the hop already lives at Cloudflare's edge,
+ * above the application. Two redirect sources pointing in opposite directions
+ * loop until the browser gives up. The direction is changed in one place: the
+ * Redirect Rule.
  */
 export const CANONICAL_HOST =
   process.env.NEXT_PUBLIC_CANONICAL_HOST ?? "https://www.evnx.dev";

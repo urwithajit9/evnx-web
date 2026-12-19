@@ -52,6 +52,23 @@ function redirectFor(redirects, path) {
 }
 
 async function appRedirects(appDir) {
+  // ⚠️ Static export: the redirects live in public/_redirects (Cloudflare
+  // Pages syntax) because Next ignores `redirects()` under `output: "export"`.
+  // Translated to the `{ source, destination }` shape redirectFor() reads.
+  const file = join(appDir, "public/_redirects");
+  if (existsSync(file)) {
+    return readFileSync(file, "utf8")
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("#"))
+      .map((l) => {
+        const [source, destination] = l.split(/\s+/);
+        return {
+          source: source.replace(/\/\*$/, "/:path*"),
+          destination: destination.replace(/:splat/g, ":path*"),
+        };
+      });
+  }
   const config = requireHere(`./${appDir}/next.config.js`);
   return typeof config.redirects === "function" ? await config.redirects() : [];
 }
@@ -62,7 +79,10 @@ const builtAt = process.argv.indexOf("--built");
 if (builtAt !== -1) {
   const appDir = process.argv[builtAt + 1]?.replace(/\/+$/, "");
   const checkFragments = process.argv.includes("--fragments");
-  const root = join(appDir ?? "", ".next/server/app");
+  // A static export (`output: "export"`) writes its pages to out/; a server
+  // build left them in .next/server/app. Read whichever this build produced.
+  const exported = join(appDir ?? "", "out");
+  const root = existsSync(exported) ? exported : join(appDir ?? "", ".next/server/app");
   if (!appDir || !existsSync(root)) {
     console.error(`no build at ${root} — run that app's \`next build\` first`);
     process.exit(2);
@@ -78,7 +98,7 @@ if (builtAt !== -1) {
   const pages = new Map();
   for (const file of walk(root)) {
     const route = `/${relative(root, file).replace(/\.html$/, "")}`.replace(/\/index$/, "") || "/";
-    if (route === "/_not-found" || route === "/_global-error") continue;
+    if (route === "/_not-found" || route === "/_global-error" || route === "/404") continue;
     pages.set(route === "/index" ? "/" : route, file);
   }
   // Plus every static route, prerendered or not: `/blog` and `/pricing` render
@@ -113,7 +133,7 @@ if (builtAt !== -1) {
         }
         continue;
       }
-      if (/\.[a-z0-9]{2,5}$/i.test(path) && existsSync(join(appDir, "public", path))) continue;
+      if (/\.[a-z0-9]{2,5}$/i.test(path) && (existsSync(join(appDir, "public", path)) || existsSync(join(root, path)))) continue;
       const dest = redirectFor(redirects, path);
       problems.push(
         dest
