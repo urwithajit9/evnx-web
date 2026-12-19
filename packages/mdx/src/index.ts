@@ -5,5 +5,6 @@
 // appearance, and a reader who follows a 301 should not be able to tell.
 export { mdxComponents } from "./components/mdx-components";
 export { CommandRef } from "./components/command-ref";
+export { KenlyQuiz, KENLY_HOST } from "./components/kenly-quiz";
 export { LANG_LABELS } from "./lib/lang-labels";
 export { resolveGrammar } from "./lib/shiki";

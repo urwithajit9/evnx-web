@@ -1,0 +1,44 @@
+---
+title: "Test your .env skills"
+section: getting-started
+order: 13
+publishedAt: "2026-12-19"
+updatedAt: "2026-12-19"
+excerpt: "A short quiz on environment files and secrets, then one on the evnx CLI. Pass and get a badge you can share or add to LinkedIn."
+difficulty: beginner
+timeToComplete: "5 minutes"
+tags: ["getting-started", "quiz", "secrets"]
+commands: []
+evnxVersion: "0.16.1"
+draft: false
+---
+
+How well do you know `.env` files? These quizzes run on [Kenly](https://kenly.dev), which
+scores them and issues the badges. Nothing about evnx is needed for the first one: it covers
+`.env` basics, templates, `.gitignore`, secrets in CI and containers, and what to do when a
+secret leaks.
+
+Pick a track: Beginner (5 questions), Expert (8) or Master (10). Score 80% or more to earn a
+badge. Each answer shows why it is right, with a link to the source.
+
+## Environment files and secrets
+
+<KenlyQuiz quiz="kenly/env-and-secrets" />
+
+## The evnx CLI
+
+Already using evnx? The second quiz covers its commands: `init`, `scan`, `validate`, `sync`,
+`convert` and the config file.
+
+<KenlyQuiz quiz="kenly/evnx-cli" mode="modal" label="Take the evnx CLI quiz" />
+
+<Callout type="info" title="About the badges">
+A badge shows the track, the score, the number of questions and the date, and says it was
+taken on evnx.dev. It is a quiz result, not a certification. Your email confirms the badge
+and is never shown on it. Kenly sets no cookies.
+</Callout>
+
+## Next steps
+
+- **[Quick Start](/guides/getting-started/quick-start)**: the core evnx workflow in five minutes
+- **[Prevent secret leaks](/guides/use-cases/prevent-secret-leaks)**: set up the pre-commit hook

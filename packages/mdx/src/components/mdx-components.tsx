@@ -21,6 +21,7 @@ import { OptionTable, Option } from "./option-table";
 import { FileTree } from "./file-tree";
 import { CommandRef } from "./command-ref";
 import { ExternalBadge } from './external-badge'
+import { KenlyQuiz } from './kenly-quiz'
 // ── Inline code ───────────────────────────────────────────────────────────────
 function InlineCode({ children }: { children?: React.ReactNode }) {
   return (
@@ -296,6 +297,7 @@ export const mdxComponents: MDXComponents = {
   OptionTable,
   Option,
   FileTree,
+  KenlyQuiz,
   CommandRef,
   ExternalBadge
 };
