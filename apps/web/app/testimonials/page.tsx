@@ -10,18 +10,10 @@ export const metadata: Metadata = {
 }
 
 /**
- * 1h → 5m.
- *
- * ⚠️ NOT a fix for a frozen page. Measured both ways with `next build`: with no
- * `revalidate` export this page inherits Next 16's 1h default, exactly like
- * /privacy, so an approved row did appear on its own — within the hour.
- *
- * 5m is here because approving a testimonial is a manual act in the Supabase
- * dashboard, and the very next thing anyone does is reload this page to check.
- * An hour of looking at your own approved row and not seeing it is long enough
- * to go hunting for a bug in the query instead.
+ * ⓘ No `revalidate` any more. The site is a static export, and the grid
+ * fetches approved rows in the browser, so an approval shows up on the next
+ * reload with no rebuild. (It was 5 minutes of ISR on Vercel.)
  */
-export const revalidate = 300
 
 export default function TestimonialsPage() {
   return (

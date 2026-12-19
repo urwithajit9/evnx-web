@@ -1,5 +1,7 @@
 # pagefind.yml
-site: .next/server/app
-output_path: public/pagefind
+# ⚠️ Static export: pages are written to out/, and the index has to land in
+# out/ too. Writing it to public/ after the build would never be deployed.
+site: out
+output_path: out/pagefind
 strip_suffixes:
   - .html

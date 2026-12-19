@@ -1,0 +1,4 @@
+
+# Cloudflare: local function secrets and wrangler state
+.dev.vars
+.wrangler/

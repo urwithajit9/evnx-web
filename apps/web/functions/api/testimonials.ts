@@ -1,9 +1,18 @@
-import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { CONSENT_TEXT } from "@/lib/testimonial-consent";
+import { CONSENT_TEXT } from "../../lib/testimonial-consent";
+import { json, type Env } from "../../cloudflare/env";
+
+// The DOM lib names this; the Workers types do not.
+type FormDataEntryValue = File | string;
 
 /**
- * Testimonial submission.
+ * Testimonial submission. POST /api/testimonials
+ *
+ * ⓘ A Cloudflare Pages Function since the move off Vercel. It was
+ * app/api/testimonials/route.ts, and the logic below is unchanged: every check,
+ * the consent record, `approved: false` and `provenance: "form"`. What changed
+ * is the plumbing: `json()` instead of NextResponse, and secrets come from the
+ * Pages project's environment (`context.env`) instead of `process.env`.
  *
  * ⚠️ This route exists because the form used to insert into Supabase DIRECTLY
  * from the browser with the public anon key, and `approved` is an ordinary
@@ -24,7 +33,8 @@ import { CONSENT_TEXT } from "@/lib/testimonial-consent";
  *
  * ⚠️ There is still no rate limit. A serverless in-memory counter would reset
  * per instance and only look like one, so there is deliberately none here —
- * put Vercel Firewall or a Turnstile token in front of this route instead.
+ * put a Cloudflare WAF rate-limiting rule or a Turnstile token in front of
+ * this route instead.
  */
 
 const MESSAGE_MIN = 30;
@@ -91,49 +101,30 @@ function cleanUseCases(values: FormDataEntryValue[]): string[] {
 }
 
 /**
- * ⛔ **The anon fallback is development-only, and that is now enforced.**
+ * ⛔ **Service role only. There is no anon fallback any more.**
  *
- * This used to read
- *
- *     SUPABASE_SERVICE_ROLE_KEY ?? NEXT_PUBLIC_SUPABASE_ANON_KEY // fallback for dev
- *
- * with nothing confining it to dev. `testimonials-rls.sql` revoked anon INSERT
- * on this table — correctly, that is the whole point of this route existing —
- * so in production the fallback produced a client that **cannot write**. Every
- * submission then died at `.insert()` with Postgres 42501 and the visitor was
- * told "Could not save your testimonial", while the only record of the real
- * cause sat in a server log nobody reads.
+ * The Next route fell back to the anon key outside production. That fallback
+ * could never write: `testimonials-rls.sql` revokes anon INSERT, so it only
+ * turned a missing secret into a confusing 42501 at `.insert()`. Functions
+ * have no NODE_ENV to scope a dev-only path to anyway, so it is gone. For
+ * local work, put the service role key in `apps/web/.dev.vars` (gitignored).
  *
  * A missing secret is a deployment fault. It should be loud, and it should be
  * loud in a way that names itself.
  */
-function getSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const isProd = process.env.NODE_ENV === "production";
+function getSupabase(env: Env) {
+  const url = env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!url) throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set");
-
-  if (serviceKey) return createClient(url, serviceKey);
-
-  if (isProd) {
-    // ⚠️ Deliberately not falling back. An anon client here cannot insert, so
-    // the fallback only converts a clear configuration error into a confusing
-    // runtime one.
+  if (!serviceKey) {
     throw new Error(
       "SUPABASE_SERVICE_ROLE_KEY is not set. The anon key cannot INSERT into " +
         "testimonials (RLS revokes it), so submissions would fail at the " +
-        "database with 42501. Set the service role key on this deployment.",
+        "database with 42501. Set it as a secret on the Pages project.",
     );
   }
-
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!anon) throw new Error("No Supabase key available");
-  console.warn(
-    "[testimonials route] SUPABASE_SERVICE_ROLE_KEY unset — using the anon key. " +
-      "Inserts will fail unless RLS still grants anon INSERT.",
-  );
-  return createClient(url, anon);
+  return createClient(url, serviceKey);
 }
 
 /** Trim, collapse whitespace, cap length. Empty becomes null, never "". */
@@ -170,17 +161,17 @@ function cleanEmail(value: FormDataEntryValue | null): string | null {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : null;
 }
 
-export async function POST(req: NextRequest) {
+export const onRequestPost: PagesFunction<Env> = async ({ request: req, env }) => {
   let fd: FormData;
   try {
     fd = await req.formData();
   } catch {
-    return NextResponse.json({ error: "Expected multipart/form-data" }, { status: 400 });
+    return json({ error: "Expected multipart/form-data" }, { status: 400 });
   }
 
   const type = fd.get("type");
   if (type !== "user" && type !== "company") {
-    return NextResponse.json({ error: "type must be 'user' or 'company'" }, { status: 400 });
+    return json({ error: "type must be 'user' or 'company'" }, { status: 400 });
   }
 
   const name = clean(fd.get("name"), NAME_MAX);
@@ -189,10 +180,10 @@ export async function POST(req: NextRequest) {
     typeof messageRaw === "string" ? messageRaw.trim().slice(0, MESSAGE_MAX) : null;
 
   if (!name) {
-    return NextResponse.json({ error: "A name is required" }, { status: 400 });
+    return json({ error: "A name is required" }, { status: 400 });
   }
   if (!message || message.length < MESSAGE_MIN) {
-    return NextResponse.json(
+    return json(
       { error: `Your testimonial needs at least ${MESSAGE_MIN} characters` },
       { status: 400 },
     );
@@ -200,7 +191,7 @@ export async function POST(req: NextRequest) {
 
   const email = cleanEmail(fd.get("email"));
   if (!email) {
-    return NextResponse.json(
+    return json(
       { error: "A valid email address is required so we can confirm this with you" },
       { status: 400 },
     );
@@ -211,7 +202,7 @@ export async function POST(req: NextRequest) {
   // with consent_at NULL is one you cannot publish — so accepting it would
   // only manufacture work for whoever reviews it.
   if (fd.get("consent") !== "true") {
-    return NextResponse.json(
+    return json(
       { error: "Please tick the box to confirm we can publish this" },
       { status: 400 },
     );
@@ -222,17 +213,19 @@ export async function POST(req: NextRequest) {
   // depend on nothing, so a deployment with no Supabase env must not answer
   // "service unavailable" to a submission that was going to be rejected for
   // carrying a WAV file renamed to .png.
-  const file = fd.get("image");
+  // ⚠️ Cast: @cloudflare/workers-types types FormData.get() as string-only,
+  // but workerd returns a File for a file part, as browsers and Node do.
+  const file = fd.get("image") as File | string | null;
   let validated: { bytes: Uint8Array; contentType: string; ext: string } | null = null;
 
   if (file instanceof File && file.size > 0) {
     if (file.size > MAX_FILE_SIZE) {
-      return NextResponse.json({ error: "Image must be under 2MB" }, { status: 400 });
+      return json({ error: "Image must be under 2MB" }, { status: 400 });
     }
 
     const spec = ALLOWED[file.type];
     if (!spec) {
-      return NextResponse.json(
+      return json(
         { error: "Image must be a PNG, JPEG, WebP or GIF" },
         { status: 400 },
       );
@@ -245,7 +238,7 @@ export async function POST(req: NextRequest) {
       sig.bytes.every((b, i) => bytes[sig.offset + i] === b),
     );
     if (!matches) {
-      return NextResponse.json(
+      return json(
         { error: "That file is not the image type it claims to be" },
         { status: 400 },
       );
@@ -256,10 +249,10 @@ export async function POST(req: NextRequest) {
 
   let supabase: ReturnType<typeof getSupabase>;
   try {
-    supabase = getSupabase();
+    supabase = getSupabase(env);
   } catch (err) {
     console.error("[testimonials route] not configured:", err);
-    return NextResponse.json({ error: "Submissions are not configured" }, { status: 503 });
+    return json({ error: "Submissions are not configured" }, { status: 503 });
   }
 
   let upload: { bucket: string; path: string; url: string } | null = null;
@@ -276,7 +269,7 @@ export async function POST(req: NextRequest) {
 
     if (error) {
       console.error("[testimonials route] upload:", error);
-      return NextResponse.json({ error: "Image upload failed" }, { status: 502 });
+      return json({ error: "Image upload failed" }, { status: 502 });
     }
 
     const { data } = supabase.storage.from(bucket).getPublicUrl(path);
@@ -331,7 +324,7 @@ export async function POST(req: NextRequest) {
         "[testimonials route] permission denied on INSERT — this deployment's " +
           "Supabase key cannot write to testimonials. Check SUPABASE_SERVICE_ROLE_KEY.",
       );
-      return NextResponse.json(
+      return json(
         {
           error:
             "Submissions are temporarily unavailable — this is on our side, not yours. " +
@@ -348,12 +341,11 @@ export async function POST(req: NextRequest) {
         .remove([upload.path]);
       if (rmError) console.error("[testimonials route] orphan left:", upload.path, rmError);
     }
-    return NextResponse.json({ error: "Could not save your testimonial" }, { status: 500 });
+    return json({ error: "Could not save your testimonial" }, { status: 500 });
   }
 
-  return NextResponse.json({ status: "ok" }, { status: 201 });
-}
+  return json({ status: "ok" }, { status: 201 });
+};
 
-export async function GET() {
-  return NextResponse.json({ error: "Method not allowed" }, { status: 405 });
-}
+export const onRequestGet: PagesFunction<Env> = () =>
+  json({ error: "Method not allowed" }, { status: 405 });

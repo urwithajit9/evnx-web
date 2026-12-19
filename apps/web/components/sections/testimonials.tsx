@@ -23,6 +23,11 @@ import { SectionHeading } from "./section-shell";
  * ⚠️ Asked before the band is drawn, not inside it. The grid returning null
  * is too late: the section wrapper has already rendered its border and
  * padding by then.
+ *
+ * ⚠️ Runs at BUILD time (static export). So the band's existence is decided
+ * when the site is built: the first approved testimonial needs one rebuild
+ * (any push) before the homepage band appears. After that the cards inside
+ * it load live in the browser. /testimonials itself needs no rebuild.
  */
 export async function hasApprovedTestimonials(): Promise<boolean> {
   if (!TESTIMONIALS_ENABLED || !isSupabaseConfigured) return false;
