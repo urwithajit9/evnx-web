@@ -1,15 +1,28 @@
 /**
- * TestimonialsGrid — async Server Component
+ * TestimonialsGrid — Client Component
  *
- * Fetches approved testimonials server-side and renders them.
- * Returns null when no approved testimonials exist yet — safe to add
- * to the landing page before you have any.
+ * Fetches publicly visible testimonials IN THE BROWSER, with the anon key, and
+ * renders them. Renders nothing until rows arrive, and nothing at all when
+ * there are none, so it is safe to place before any exist.
+ *
+ * ⚠️ Client-side since the move to a static export on Cloudflare Pages. It
+ * used to be an async Server Component, and its page revalidated every 5
+ * minutes (ISR) so an approved row would show up. With no server, the choices
+ * were "rebuild to publish a testimonial" or "ask the database when the page
+ * loads". Approving a row is a manual act in the Supabase dashboard, and the
+ * next thing anyone does is reload the page to check, so it reads live.
+ *
+ * Security is unchanged: the anon key was always public, and the per-column
+ * grant plus the `is_public` filter are what keep private fields private.
  *
  * Usage:
  *   <TestimonialsGrid />          — default, up to 12
  *   <TestimonialsGrid limit={6} /> — landing page preview
  *   <TestimonialsGrid limit={24} /> — full /testimonials page
  */
+'use client'
+
+import { useEffect, useState } from 'react'
 import { Building2, User, ExternalLink, Link2 } from 'lucide-react'
 import { supabase, isSupabaseConfigured } from '@/lib/supabase'
 import type { Database } from '@/lib/supabase'
@@ -44,8 +57,8 @@ type Testimonial = Pick<
 >
 
 async function getTestimonials(limit: number): Promise<Testimonial[]> {
-  // ⚠️ This runs at BUILD time. Without the guard a missing env var took the
-  // whole production build down — see `isSupabaseConfigured`.
+  // ⚠️ Unconfigured means "no widget", never an error — see
+  // `isSupabaseConfigured`.
   if (!isSupabaseConfigured) return []
 
   const { data, error } = await supabase
@@ -76,8 +89,18 @@ async function getTestimonials(limit: number): Promise<Testimonial[]> {
 
 type Props = { limit?: number }
 
-export async function TestimonialsGrid({ limit = 12 }: Props) {
-  const testimonials = await getTestimonials(limit)
+export function TestimonialsGrid({ limit = 12 }: Props) {
+  const [testimonials, setTestimonials] = useState<Testimonial[]>([])
+
+  useEffect(() => {
+    let live = true
+    getTestimonials(limit).then(rows => {
+      if (live) setTestimonials(rows)
+    })
+    return () => {
+      live = false
+    }
+  }, [limit])
 
   if (testimonials.length === 0) return null
 

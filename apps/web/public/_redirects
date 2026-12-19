@@ -1,0 +1,29 @@
+# Cloudflare Pages redirects for evnx.dev. They used to be `redirects()` in
+# next.config.js, which a static export ignores.
+#
+# ⚠️ The status codes are deliberate and were carried over unchanged:
+#   301 for the docs split. SPEC, the schedule and scripts/verify-redirects.mjs
+#       all say 301.
+#   308 for /login and /dashboard, which is what `permanent: true` emitted.
+#
+# ⚠️ Every destination is the FINAL URL, so each redirect is one hop.
+# verify-redirects.mjs fails on chains. app.evnx.dev 308s `/login` to `/login/`,
+# so those destinations keep their trailing slash.
+#
+# The apex → www redirect is NOT here. _redirects cannot match on hostname; it
+# is a Cloudflare Redirect Rule (see docs/hosting/cloudflare-pages.md).
+
+# /docs goes straight to the destination (no /docs -> /guides -> docs hop).
+/docs            https://docs.evnx.dev/cli          301
+/docs/*          https://docs.evnx.dev/cli/:splat   301
+
+# The docs split. Guides live at docs.evnx.dev/cli/*; these keep every old URL
+# working. Unconditional: the routes are gone from this app.
+/guides          https://docs.evnx.dev/cli          301
+/guides/*        https://docs.evnx.dev/cli/:splat   301
+
+# ⚠️ The dead auth scaffold. evnx.dev is anonymous-only (ADR-1); the real
+# sign-in is app.evnx.dev. Redirected rather than 404'd, because anyone who
+# reaches /login wants to sign in.
+/login           https://app.evnx.dev/login/        308
+/dashboard       https://app.evnx.dev/vaults/       308

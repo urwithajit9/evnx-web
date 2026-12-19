@@ -2,6 +2,9 @@ import type { MetadataRoute } from "next";
 import { HOSTS } from "@evnx/config";
 import { GUIDE_SECTIONS, getAllGuides } from "@evnx/docs-content";
 
+// Static export: written to a file at build time, like every page.
+export const dynamic = "force-static";
+
 /**
  * docs.evnx.dev's own sitemap.
  *

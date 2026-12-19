@@ -16,6 +16,10 @@ type Props = {
   params: Promise<{ slug: string }>;
 };
 
+// Static export: only the slugs generateStaticParams lists exist. Anything
+// else is the 404 page, never a render.
+export const dynamicParams = false;
+
 export async function generateStaticParams() {
   return getAllBlogPosts().map((post) => ({ slug: post.slug }));
 }

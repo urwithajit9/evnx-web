@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { Github, Star } from "lucide-react";
 import { EVNX_VERSION, GITHUB_URL, CRATES_IO_URL, NPM_URL, PYPI_URL, AGENT_SKILLS_URL } from "@/lib/config";
 import { TESTIMONIALS_ENABLED, docsUrl } from "@evnx/config";
 import { BrandMark } from "./brand-mark";
+import { GitHubStarsLink } from "./github-stars-link";
 
 // ── TypeScript fix: every link has `external`, defaulting to false ────────────
 // The previous LINKS object mixed { href, label } and { href, label, external }
@@ -61,37 +61,10 @@ const LINKS: Record<string, NavLink[]> = {
   ],
 };
 
-// ── GitHub stars — fetched server-side at build/revalidate time ───────────────
-async function getGitHubStars(): Promise<number | null> {
-  try {
-    const res = await fetch("https://api.github.com/repos/urwithajit9/evnx", {
-      headers: {
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        ...(process.env.GITHUB_TOKEN
-          ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }
-          : {}),
-      },
-      // ISR: revalidate every hour
-      next: { revalidate: 3600 },
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.stargazers_count ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function formatStars(n: number): string {
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
-  return String(n);
-}
-
-// ── Footer (async Server Component) ──────────────────────────────────────────
-export async function Footer() {
-  const stars = await getGitHubStars();
-
+// ── Footer ───────────────────────────────────────────────────────────────────
+// ⚠️ No server-side fetch in here, ever. This renders in the root layout, so a
+// cached fetch here turns every page into ISR. See GitHubStarsLink.
+export function Footer() {
   return (
     <footer className="border-t border-border-subtle bg-bg-surface mt-auto">
       <div className="container-base py-12">
@@ -160,22 +133,8 @@ export async function Footer() {
           </div>
 
           <div className="flex items-center gap-4">
-            {/* GitHub link + live star count */}
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 text-text-muted hover:text-text-primary transition-colors group"
-              aria-label={stars !== null ? `evnx on GitHub, ${formatStars(stars)} stars (opens in a new tab)` : "evnx on GitHub (opens in a new tab)"}
-            >
-              <Github className="w-4 h-4" aria-hidden />
-              {stars !== null && (
-                <span aria-hidden className="flex items-center gap-1 font-mono text-xs">
-                  <Star className="w-3 h-3 fill-current text-warning group-hover:text-warning" />
-                  {formatStars(stars)}
-                </span>
-              )}
-            </a>
+            {/* GitHub link + live star count (fetched in the browser) */}
+            <GitHubStarsLink href={GITHUB_URL} />
           </div>
         </div>
       </div>

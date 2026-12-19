@@ -4,6 +4,9 @@ import { getPublishedSecurityNotices } from "@evnx/content";
 import { getAllBlogPosts } from "@/lib/content";
 import { personas } from "@/lib/personas";
 
+// Static export: written to a file at build time, like every page.
+export const dynamic = "force-static";
+
 /**
  * The sitemap, generated from the content that exists.
  *

@@ -3,7 +3,7 @@
 //
 //   node scripts/verify-redirects.mjs                 check production
 //   node scripts/verify-redirects.mjs --expect inline  assert NOT split yet
-//   ORIGIN=https://preview.vercel.app node scripts/…   check a preview deploy
+//   ORIGIN=https://evnx-web.pages.dev node scripts/…  check a preview deploy
 //
 // Walks every URL in docs/migration/url-inventory.csv and asserts that each
 // one resolves in exactly ONE hop to a 200.

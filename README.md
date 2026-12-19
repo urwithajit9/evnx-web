@@ -33,7 +33,7 @@ Live at [evnx.dev](https://evnx.dev) · pnpm + Turborepo monorepo · Next.js 16,
 | `app.evnx.dev` | Cloud web app (vaults, orgs, billing) | separate `evnx-app` repo |
 | `api.evnx.dev` | evnx cloud API | separate `evnx-server` repo |
 
-⚠️ The guides live at `docs.evnx.dev/cli/*`. `apps/web` has no `/guides` routes; `next.config.js` 301s `/guides/*` and `/docs/*` there. Verify with `pnpm verify:redirects`.
+⚠️ The guides live at `docs.evnx.dev/cli/*`. `apps/web` has no `/guides` routes; `apps/web/public/_redirects` 301s `/guides/*` and `/docs/*` there. Verify with `pnpm verify:redirects`.
 
 ⚠️ Origin boundaries are deliberate (ADR-1): marketing analytics run on `evnx.dev` only, never on `app.evnx.dev` (master keys live there in a Web Worker), and `pay.evnx.dev` holds no session, cookie or analytics. Read [`pay/README.md`](pay/README.md) before adding anything to either.
 
@@ -100,7 +100,7 @@ evnx-web/
 | Data | Supabase — testimonials, waitlist, helpful-votes (all optional) |
 | Analytics | Self-hosted Umami, proxied through `/stats` — `evnx.dev` only |
 | Billing | Paddle, via `pay.evnx.dev`; `NEXT_PUBLIC_BILLING_LIVE` gates self-serve checkout |
-| Hosting | Vercel (`evnx.dev`), Cloudflare (`pay.evnx.dev`) |
+| Hosting | Cloudflare Pages: `evnx.dev` and `docs.evnx.dev` as static exports with a few Pages Functions, `pay.evnx.dev` static. See [`docs/hosting/cloudflare-pages.md`](docs/hosting/cloudflare-pages.md) |
 
 ---
 

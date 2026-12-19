@@ -1,14 +1,29 @@
 /**
- * The docs split is done: guides live at docs.evnx.dev/cli/*, and the old
- * /guides/* routes are gone from this app. The redirects below are what keep
- * every old URL working, so they are unconditional. There is no rollback
- * switch any more; do not reintroduce one without restoring the routes.
+ * ⚠️ STATIC EXPORT. `next build` writes plain files to `out/`, and Cloudflare
+ * Pages serves them. Nothing renders on request any more.
+ *
+ * Why: on Vercel this app ran as functions. The footer's GitHub-stars fetch
+ * (`revalidate: 3600`, in the ROOT layout) quietly made every page 1h ISR,
+ * `/blog` read `searchParams` and rendered on every request, and testimonials
+ * revalidated every 5 minutes. That burned through the Hobby plan's Fluid
+ * Active CPU allowance and paused the team on 2026-12-17. A docs-and-blog site
+ * has no reason to run code per page view.
+ *
+ * What moved where:
+ *   - redirects → `public/_redirects` (Pages applies it before serving)
+ *   - the /stats and /install.sh rewrites, the testimonial and waitlist POSTs,
+ *     and the old `/blog?tag=` URLs → Pages Functions in `functions/`
+ *   - GitHub stars and the testimonials grid → fetched in the browser
+ *
+ * ⛔ Do not add `redirects()`, `rewrites()` or `headers()` here. Next ignores
+ * them under `output: "export"` (it only warns), so they would look configured
+ * and do nothing. They go in `public/_redirects`, `public/_headers` or a
+ * function.
  */
-// Overridable so the whole chain can be proven locally before it is real.
-const DOCS_ORIGIN = process.env.NEXT_PUBLIC_DOCS_ORIGIN ?? "https://docs.evnx.dev";
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  output: "export",
+
   // Enable React strict mode for better development warnings
   reactStrictMode: true,
   reactCompiler: true,
@@ -21,74 +36,9 @@ const nextConfig = {
   transpilePackages: ["@evnx/config", "@evnx/content", "@evnx/mdx", "@evnx/docs-content"],
   serverExternalPackages: ["shiki", "vscode-oniguruma"],
 
-  // Image domains for external avatars (GitHub, etc.)
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "avatars.githubusercontent.com",
-      },
-      {
-        protocol: "https",
-        hostname: "github.com",
-      },
-    ],
-  },
-
-  async redirects() {
-    return [
-      // /docs goes straight to the destination (no /docs -> /guides -> docs hop).
-      { source: "/docs", destination: `${DOCS_ORIGIN}/cli`, statusCode: 301 },
-      { source: "/docs/:path*", destination: `${DOCS_ORIGIN}/cli/:path*`, statusCode: 301 },
-
-      // ⚠️ The dead auth scaffold. `app/(auth)/login/` and `app/dashboard/`
-      // were a non-functional sign-in form and an empty dashboard on the
-      // MARKETING origin of a secrets product — ADR-5's week-one carve-out,
-      // and ADR-1's rule that evnx.dev is anonymous-only.
-      //
-      // Redirected rather than deleted outright: anyone who reaches /login
-      // wants to sign in, and the real sign-in is app.evnx.dev. A 404 would
-      // be correct and unhelpful. Permanent, because this will not move
-      // again — the product lives on its own origin by design.
-      // ⚠️ Trailing slashes are required. app.evnx.dev is a static export on
-      // Cloudflare Pages and 308s /login to /login/, so without them these
-      // were two-hop chains.
-      { source: "/login", destination: "https://app.evnx.dev/login/", permanent: true },
-      { source: "/dashboard", destination: "https://app.evnx.dev/vaults/", permanent: true },
-
-      // ── The docs split ────────────────────────────────────────────────
-      // `statusCode: 301` rather than `permanent: true` (which emits 308):
-      // SPEC, the schedule and verify-redirects.mjs all say 301.
-      { source: "/guides", destination: `${DOCS_ORIGIN}/cli`, statusCode: 301 },
-      { source: "/guides/:path*", destination: `${DOCS_ORIGIN}/cli/:path*`, statusCode: 301 },
-    ];
-  },
-
-  async rewrites() {
-    return [
-      // Umami analytics proxy (ad-blocker bypass).
-      {
-        source: "/stats/:match*",
-        destination: "https://analytics.dotenv.space/:match*",
-      },
-
-      // ⚠️ Schedule P5. A REWRITE, not a redirect — this must answer 200 with
-      // the script itself. Install commands get copied out of docs and blog
-      // posts without `curl -L`, and a redirect turns those into a silent
-      // no-op that writes HTML to a pipe.
-      //
-      // Points at the CLI repo's raw file, which is the single source
-      // `dotenv.space/install.sh` already proxies (verified byte-identical,
-      // sha256 a080c411…). Going direct skips the GitHub rename redirect that
-      // dotenv.space's older `dotenv-space-cli` URL still travels through, so
-      // the two URLs serve one file and cannot drift.
-      {
-        source: "/install.sh",
-        destination:
-          "https://raw.githubusercontent.com/urwithajit9/evnx/main/scripts/install.sh",
-      },
-    ];
-  },
+  // No image optimizer exists without a server. Nothing uses next/image today;
+  // this keeps the build from failing the day something does.
+  images: { unoptimized: true },
 };
 
 module.exports = nextConfig;

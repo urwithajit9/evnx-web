@@ -1,0 +1,25 @@
+# Cloudflare Pages redirects for docs.evnx.dev. They used to be `redirects()`
+# in next.config.js, which a static export ignores.
+#
+# ⚠️ D-175. The guides are written with `/guides/…` links (apps/web's old
+# inline paths) and this app serves the same pages at `/cli/…` only. The page
+# renderer rewrites them (lib/rehype-guide-hrefs.ts), so a reader never takes
+# this hop. It is the net for `/guides` URLs that arrive from outside:
+# bookmarks, search results, a link someone copied.
+#
+# 301, as apps/web's split redirects use. A fragment never reaches a server;
+# the browser keeps it across the redirect.
+/guides          /cli                               301
+/guides/*        /cli/:splat                        301
+
+# The old per-request share-card URL. Social platforms cache the image URL
+# they first saw, so a guide shared before the move still asks for
+# /api/og?title=…. Send those to the generic card instead of a 404.
+/api/og          /opengraph-image                   302
+
+# The blog is evnx.dev's, and guides link it as `/blog/…` too. Rewritten at
+# render time to the canonical web host; this is the same net.
+# ⚠️ www, not the apex: www is the host that serves content (CANONICAL_HOST in
+# packages/config/src/site.ts), so this stays one hop.
+/blog            https://www.evnx.dev/blog          301
+/blog/*          https://www.evnx.dev/blog/:splat   301
