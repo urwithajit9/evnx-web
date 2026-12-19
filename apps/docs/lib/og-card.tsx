@@ -1,28 +1,19 @@
 import { ImageResponse } from "next/og";
 
-export const runtime = "edge";
-
 /**
- * Share cards, generated on request.
+ * The share card for a docs page: 1200×630, title and kicker on the brand
+ * background.
  *
- * ⚠️ A route handler rather than Next's `opengraph-image.tsx` file convention,
- * because that convention is illegal inside a catch-all segment — Next refuses
- * with "Catch-all must be the last part of the URL". Every guide lives under
- * `/cli/[...slug]`, so the file convention can never produce a per-guide card
- * here. The route takes the title as a parameter instead.
+ * Shared by the build-time route at app/og/[...slug]/route.tsx. It was the
+ * body of /api/og, which rendered on every request on Vercel; the design is
+ * unchanged.
  *
- * Per-page rather than one static image: 57 guides sharing a single card means
- * every link anyone posts looks identical, which is most of what a share card
- * is for.
- *
- * No custom font on purpose. Loading one means fetching and embedding a binary
- * on every request, and the system stack renders this layout fine. A card that
- * always works beats a prettier one that sometimes times out.
+ * No custom font on purpose. The system stack renders this layout fine, and a
+ * card that always builds beats a prettier one that sometimes fails the build.
  */
-export function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const title = (searchParams.get("title") ?? "evnx documentation").slice(0, 110);
-  const kicker = (searchParams.get("kicker") ?? "Documentation").slice(0, 40);
+export function ogCard(rawTitle: string, rawKicker: string): ImageResponse {
+  const title = rawTitle.slice(0, 110);
+  const kicker = rawKicker.slice(0, 40);
 
   return new ImageResponse(
     (

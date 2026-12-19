@@ -32,9 +32,11 @@ const docsComponents = {
   ),
 };
 
-/** Share-card URL for a page. See app/api/og/route.tsx for why it is a route. */
-const ogImage = (title: string, kicker: string) =>
-  `${HOSTS.docs}/api/og?title=${encodeURIComponent(title)}&kicker=${encodeURIComponent(kicker)}`;
+/**
+ * Share-card URL for a page: a PNG prebuilt at build time. See
+ * app/og/[...slug]/route.tsx for why it is a route and how it is named.
+ */
+const ogImage = (slug: string) => `${HOSTS.docs}/og/${slug}.png`;
 
 const DIFFICULTY: Record<string, string> = {
   beginner: "text-success border-success/30 bg-success/5",
@@ -49,6 +51,10 @@ function sectionFor(slug: string[]): GuideSection | null {
   if (slug.length !== 1) return null;
   return GUIDE_SECTIONS.find((s) => s.key === slug[0])?.key ?? null;
 }
+
+// Static export: only the pages generateStaticParams lists exist. Anything
+// else is the 404 page, never a render.
+export const dynamicParams = false;
 
 export async function generateStaticParams() {
   return [
@@ -68,7 +74,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       alternates: { canonical: `${HOSTS.docs}/cli/${section}` },
       openGraph: {
         url: `${HOSTS.docs}/cli/${section}`,
-        images: [ogImage(meta?.label ?? section, "Documentation")],
+        images: [ogImage(section)],
       },
     };
   }
@@ -82,12 +88,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: { canonical: `${HOSTS.docs}/cli/${guide.slug}` },
     openGraph: {
       url: `${HOSTS.docs}/cli/${guide.slug}`,
-      images: [
-        ogImage(
-          guide.title,
-          GUIDE_SECTIONS.find((s) => s.key === guide.section)?.label ?? "Docs",
-        ),
-      ],
+      images: [ogImage(guide.slug)],
     },
   };
 }
