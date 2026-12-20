@@ -4,11 +4,12 @@ import { MDXRemote } from "next-mdx-remote/rsc";
 import remarkGfm from "remark-gfm";
 import rehypeSlug from "rehype-slug";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
-import { getAllBlogPosts, getBlogPost, getRelatedPosts } from "@/lib/content";
+import { getAllBlogPosts, getBlogPost, getCoverImage, getRelatedPosts } from "@/lib/content";
 import { mdxComponents } from "@/components/mdx/mdx-components";
 import type { Metadata } from "next";
 import { HelpfulVote } from "@/components/ui/helpful-vote";
 import { canonicalUrl } from "@evnx/config";
+import { TWITTER_HANDLE } from "@/lib/config";
 import { buttonVariants } from "@/components/ui/button";
 
 // ── Next.js 16: params is a Promise, must be awaited ─────────────────────────
@@ -28,13 +29,22 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params; // ← await
   const post = getBlogPost(slug);
   if (!post) return {};
+  // A page-level `openGraph` replaces the root one wholesale, so without this
+  // every post went out with no og:image at all. Fall back to the site card.
+  const cover = getCoverImage(post);
+  const images = cover
+    ? [{ url: cover, alt: post.title }]
+    : [{ url: "/og.png", width: 1200, height: 630, alt: "evnx CLI" }];
   return {
     // RM-W1: getBlogPost only returns a draft outside production (dev preview).
     // Keep it out of any index even there.
     ...(post.draft ? { robots: { index: false, follow: false } } : {}),
     title: post.title,
     description: post.excerpt,
-    alternates: { canonical: canonicalUrl(`/blog/${post.slug}`) },
+    alternates: {
+      canonical: canonicalUrl(`/blog/${post.slug}`),
+      types: { "application/rss+xml": canonicalUrl("/blog/rss.xml") },
+    },
     openGraph: {
       url: canonicalUrl(`/blog/${post.slug}`),
       title: post.title,
@@ -43,6 +53,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       publishedTime: post.publishedAt,
       authors: [post.author.name],
       tags: post.tags,
+      images,
+    },
+    twitter: {
+      card: "summary_large_image",
+      creator: TWITTER_HANDLE,
+      site: TWITTER_HANDLE,
+      title: post.title,
+      description: post.excerpt,
+      images,
     },
   };
 }
@@ -76,6 +95,7 @@ export default async function BlogPostPage({ params }: Props) {
   if (!post) notFound();
 
   const related = getRelatedPosts(post);
+  const cover = getCoverImage(post);
 
   return (
     <div className="min-h-screen">
@@ -158,6 +178,15 @@ export default async function BlogPostPage({ params }: Props) {
                 <span>{post.readTime} min read</span>
               </div>
             </div>
+
+            {cover && (
+              // eslint-disable-next-line @next/next/no-img-element -- static export, no optimizer
+              <img
+                src={cover}
+                alt=""
+                className="mb-10 w-full rounded-xl border border-border-subtle"
+              />
+            )}
 
             {/* MDX body */}
             <div className="prose-evnx">
