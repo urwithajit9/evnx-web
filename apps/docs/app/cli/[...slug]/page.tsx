@@ -71,7 +71,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return {
       title: meta?.label ?? section,
       description: meta?.description,
-      alternates: { canonical: `${HOSTS.docs}/cli/${section}` },
+      alternates: {
+        canonical: `${HOSTS.docs}/cli/${section}`,
+        // The page's Markdown twin, for agents (LLM-ready docs, D3).
+        types: { "text/markdown": `${HOSTS.docs}/cli/${section}.md` },
+      },
       openGraph: {
         url: `${HOSTS.docs}/cli/${section}`,
         images: [ogImage(section)],
@@ -85,7 +89,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: guide.excerpt,
     // ⚠️ Canonical on docs.evnx.dev, not evnx.dev. The 301s from /guides/* say
     // this URL is now authoritative; a canonical pointing back contradicts them.
-    alternates: { canonical: `${HOSTS.docs}/cli/${guide.slug}` },
+    alternates: {
+      canonical: `${HOSTS.docs}/cli/${guide.slug}`,
+      // The page's Markdown twin, for agents (LLM-ready docs, D3). Drafts have none.
+      ...(guide.draft ? {} : { types: { "text/markdown": `${HOSTS.docs}/cli/${guide.slug}.md` } }),
+    },
     openGraph: {
       url: `${HOSTS.docs}/cli/${guide.slug}`,
       images: [ogImage(guide.slug)],

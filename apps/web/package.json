@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit && tsc -p functions",
-    "postbuild": "pagefind --site out --output-path out/pagefind",
+    "postbuild": "node ../../scripts/place-md-twins.mjs out && pagefind --site out --output-path out/pagefind",
     "search:index": "pagefind --site out --output-path out/pagefind",
     "preview": "wrangler pages dev out --compatibility-date=2026-12-01"
   },

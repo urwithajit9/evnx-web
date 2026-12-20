@@ -11,14 +11,20 @@
     "./lang-labels": "./src/lib/lang-labels.ts",
     "./code-frame": "./src/components/code-frame.tsx",
     "./copy-button": "./src/components/copy-button.tsx",
-    "./line-class": "./src/lib/line-class.ts"
+    "./line-class": "./src/lib/line-class.ts",
+    "./to-markdown": "./src/to-markdown.ts"
   },
   "dependencies": {
     "clsx": "^2.1.1",
-    "tailwind-merge": "^2.5.2",
     "lucide-react": "^0.446.0",
     "mermaid": "11.17.2",
-    "shiki": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "remark-mdx": "^3.1.1",
+    "remark-parse": "^11.0.0",
+    "remark-stringify": "^11.0.0",
+    "shiki": "^4.0.1",
+    "tailwind-merge": "^2.5.2",
+    "unified": "^11.0.5"
   },
   "peerDependencies": {
     "react": ">=19",

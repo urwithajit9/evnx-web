@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "postbuild": "pagefind --site out --output-path out/pagefind"
+    "postbuild": "node ../../scripts/place-md-twins.mjs out && pagefind --site out --output-path out/pagefind"
   },
   "dependencies": {
     "@evnx/config": "workspace:*",

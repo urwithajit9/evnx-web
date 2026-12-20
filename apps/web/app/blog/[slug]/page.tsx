@@ -43,7 +43,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: post.excerpt,
     alternates: {
       canonical: canonicalUrl(`/blog/${post.slug}`),
-      types: { "application/rss+xml": canonicalUrl("/blog/rss.xml") },
+      types: {
+        "application/rss+xml": canonicalUrl("/blog/rss.xml"),
+        // The post's Markdown twin, for agents (LLM-ready docs, D3). Drafts have none.
+        ...(post.draft ? {} : { "text/markdown": canonicalUrl(`/blog/${post.slug}.md`) }),
+      },
     },
     openGraph: {
       url: canonicalUrl(`/blog/${post.slug}`),

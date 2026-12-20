@@ -27,7 +27,8 @@
     "cli:check": "node scripts/check-cli-invocations.mjs",
     "cli:diff": "node scripts/diff-cli-surface.mjs",
     "guide:commands": "node scripts/sync-guide-commands.mjs",
-    "guide:commands:check": "node scripts/sync-guide-commands.mjs --check"
+    "guide:commands:check": "node scripts/sync-guide-commands.mjs --check",
+    "check:llms": "node scripts/check-llms.mjs"
   },
   "devDependencies": {
     "turbo": "^2.3.3"
