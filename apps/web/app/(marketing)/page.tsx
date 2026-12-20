@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { canonicalUrl } from "@evnx/config";
 import { activeSections } from "@evnx/content";
 import { SECTIONS, SECTION_VISIBLE, SectionShell } from "@/components/sections";
+import { EnvQuizNudge } from "@/components/env-quiz-nudge";
 
 /**
  * The landing page.
@@ -50,6 +51,7 @@ export default async function HomePage() {
           </SectionShell>
         );
       })}
+      <EnvQuizNudge />
     </>
   );
 }
