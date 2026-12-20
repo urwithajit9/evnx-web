@@ -139,6 +139,20 @@ export function getBlogPost(slug: string): BlogPost | null {
   return null
 }
 
+/**
+ * The post's cover image, only if the file is really in `public/`.
+ *
+ * ⚠️ Several older posts name a `coverImage` that was never committed. Using
+ * the field as-is would publish an og:image that 404s, which is worse than
+ * the site default, so a missing file means "no cover".
+ */
+export function getCoverImage(post: BlogPost): string | null {
+  const src = post.coverImage
+  if (!src || !src.startsWith('/')) return null
+  const file = path.join(process.cwd(), 'public', src)
+  return fs.existsSync(file) ? src : null
+}
+
 export function getFeaturedBlogPosts(limit = 3): BlogPost[] {
   return getAllBlogPosts()
     .filter(p => p.featured)
