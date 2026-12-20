@@ -28,6 +28,14 @@ const WIDGET_SRC = 'https://cdn.kenly.dev/widget.js'
 const KENLY_WEB = 'https://kenly.dev'
 /** The evnx workspace's address on Kenly. */
 export const KENLY_HOST = 'evnx'
+/**
+ * evnx's rust orange (packages/tokens: --brand-500), so the quiz's buttons and
+ * progress match evnx links instead of Kenly's purple. The widget takes one
+ * 6-digit hex, so it follows the site theme here.
+ */
+const ACCENT = { light: '#B4461C', dark: '#E8652A' } as const
+/** Space kept for an inline quiz until the widget draws it, so the page doesn't jump. */
+const RESERVED_HEIGHT = 360
 
 type Props = {
   /** `tenant/quiz`, e.g. `kenly/env-and-secrets`. */
@@ -71,6 +79,7 @@ export function KenlyQuiz({ quiz, mode, label, delay, teaser }: Props) {
     host: KENLY_HOST,
     mode: resolvedMode,
     theme,
+    accent: theme === 'dark' ? ACCENT.dark : ACCENT.light,
     ...(label ? { label } : {}),
     ...(delay !== undefined ? { delay: String(delay) } : {}),
     ...(teaser ? { teaser } : {}),
@@ -86,7 +95,9 @@ export function KenlyQuiz({ quiz, mode, label, delay, teaser }: Props) {
     )
 
   return (
-    <div className="not-prose my-8">
+    <div className="not-prose my-8 kenly-quiz-slot">
+      {/* Until the widget script defines <kenly-quiz>, keep its space so the page doesn't jump. */}
+      <style>{`.kenly-quiz-slot kenly-quiz:not(:defined){display:block;min-height:${RESERVED_HEIGHT}px;border-radius:12px;background:rgb(127 127 127 / 0.06)}`}</style>
       <Script src={WIDGET_SRC} strategy="afterInteractive" />
       {/* createElement: a custom element needs no JSX type declarations this way. */}
       {element}
