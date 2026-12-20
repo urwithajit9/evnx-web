@@ -1,7 +1,29 @@
+# Docs for agents: https://www.evnx.dev/llms.txt (this site) and
+# https://docs.evnx.dev/llms.txt (the docs). Every blog post has a Markdown
+# twin: append .md to its URL.
+
 User-agent: *
 Allow: /
 # /login and /dashboard are gone — they now 308 to app.evnx.dev, and a
 # disallowed URL is one Google will not follow to see where it leads.
+Disallow: /api
+
+# AI crawlers: allowed, explicitly (LLM-ready docs spec D6, decided
+# 2026-12-20, option A). evnx is MIT-licensed and these pages are meant to be
+# read. A crawler with its own group ignores the `*` group, so /api is
+# repeated in each.
+User-agent: GPTBot
+User-agent: ChatGPT-User
+User-agent: OAI-SearchBot
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+Allow: /
 Disallow: /api
 
 # Canonical host. The apex redirects here, so naming the apex would point
