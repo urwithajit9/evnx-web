@@ -11,6 +11,7 @@ import { HelpfulVote } from "@/components/ui/helpful-vote";
 import { canonicalUrl } from "@evnx/config";
 import { TWITTER_HANDLE } from "@/lib/config";
 import { buttonVariants } from "@/components/ui/button";
+import { EnvQuizNudge } from "@/components/env-quiz-nudge";
 
 // ── Next.js 16: params is a Promise, must be awaited ─────────────────────────
 type Props = {
@@ -293,6 +294,7 @@ export default async function BlogPostPage({ params }: Props) {
               </div>
             )}
           </article>
+          <EnvQuizNudge />
 
           {/* Sidebar */}
           <aside className="lg:col-span-1">

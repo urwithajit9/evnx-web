@@ -12,7 +12,8 @@
     "./code-frame": "./src/components/code-frame.tsx",
     "./copy-button": "./src/components/copy-button.tsx",
     "./line-class": "./src/lib/line-class.ts",
-    "./to-markdown": "./src/to-markdown.ts"
+    "./to-markdown": "./src/to-markdown.ts",
+    "./kenly-quiz": "./src/components/kenly-quiz.tsx"
   },
   "dependencies": {
     "clsx": "^2.1.1",
