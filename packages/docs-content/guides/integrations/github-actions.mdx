@@ -72,7 +72,7 @@ jobs:
             --exit-zero > evnx-results.sarif
 
       - name: Upload SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: evnx-results.sarif
@@ -252,7 +252,7 @@ jobs:
         run: evnx scan --format sarif --exit-zero > evnx.sarif
 
       - name: Upload SARIF
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         if: always()
         with:
           sarif_file: evnx.sarif
