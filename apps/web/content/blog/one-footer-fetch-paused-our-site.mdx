@@ -1,0 +1,156 @@
+---
+title: "One Footer Fetch Paused Our Site: From Vercel ISR to a Static Export on Cloudflare Pages"
+publishedAt: "2026-12-24"
+excerpt: "On December 17, evnx.dev went offline: our free Vercel team had used more CPU than the plan allows. The cause was a GitHub star count in the footer, which quietly made about 180 pages re-render every hour. Here is how to spot it in your own build output, and what moving to a static export took."
+author: "ajit"
+category: "tutorial"
+tags: ["nextjs", "vercel", "cloudflare", "static-export", "devops", "evnx"]
+featured: false
+draft: false
+relatedSlugs:
+  - "dogfooding-evnx-adding-supabase-to-our-own-website"
+  - "the-scan-that-never-finished"
+  - "change-one-variable-evnx-set-and-get"
+---
+
+On December 17 evnx.dev stopped answering, and so did docs.evnx.dev. The Vercel dashboard said:
+*Deployments Paused … for Fluid Active CPU*. Our team was on the free Hobby plan, which includes
+[4 hours of active CPU](https://vercel.com/docs/plans/hobby) in a month, and we had gone over.
+
+That surprised me. The site is a landing page, a blog and documentation. Almost nothing on it needs a
+server. It turned out that almost every page had one anyway, because of the number of GitHub stars in
+the footer.
+
+This is not a post about Vercel being bad. It did what its limits page says, and the mistake was in
+my code. The same fixes would have kept us within the free plan there too.
+
+## The line that did it
+
+```tsx
+// footer.tsx
+const res = await fetch("https://api.github.com/repos/urwithajit9/evnx", {
+  next: { revalidate: 3600 },
+});
+```
+
+It looks careful: fetch the star count, cache it for an hour. But in Next.js a page's revalidation
+time is the **shortest** one of anything it renders, and this footer is in the root layout. So every
+page inherited it. About 180 pages became ISR pages with a one-hour life.
+
+ISR hides this well. After an hour, the next visitor still gets the old page at once, while the server
+renders a new one in the background. Nobody sees a slow page. For us "render" meant compiling MDX and
+highlighting code blocks, which is mostly CPU.
+
+And the next visitor is often not a person. In the traffic baseline we took before an earlier
+migration, 19% of recorded page views were junk, much of it crawlers asking for URLs that never
+existed. A crawler that walks 180 pages once an hour asks for 180 renders an hour.
+
+Three smaller things added to it:
+
+- `/blog` read `searchParams` for its `?tag=` filter, so it was rendered on every request.
+- The testimonials page had `revalidate = 300` and a database query.
+- The docs drew social preview images on request, one render per URL.
+
+## Check your own build in one minute
+
+The build had been telling me all along. This is the end of `next build` from before the fix:
+
+```text
+┌ ○ /                         1h   1y
+├ ƒ /blog
+├ ● /blog/[slug]              1h   1y
+├ ○ /changelog                1h   1y
+│   … every other page        1h   1y
+└ ○ /testimonials             5m   1y
+```
+
+Two things to look for:
+
+1. **`ƒ` on a page you think is static.** It runs on every request. Usually the cause is
+   `searchParams`, `cookies()` or `headers()`.
+2. **A time in the revalidate column on every page.** One page with `1h` is a decision. All of them
+   with `1h` is a shared layout.
+
+`○` is no comfort by itself. The changelog above is marked static and still re-rendered every hour.
+
+## The fix, without moving anywhere
+
+| Before | After |
+|---|---|
+| Footer fetches stars on the server | A small client component fetches them in the browser and keeps them for the session |
+| `/blog?tag=rust` rendered per request | One prebuilt page per tag: `/blog/tag/rust` |
+| Testimonials revalidate every 5 minutes | The browser reads approved ones directly |
+| Social images drawn on request | 100 PNG files drawn during the build |
+
+There is one honest trade-off: the star count and the testimonials are no longer in the HTML that
+search engines read. For those two, I don't mind.
+
+## Then making it impossible
+
+Fixing the four causes would have been enough. But I had believed the site was static once already,
+so I wanted the build to refuse the next mistake:
+
+```js
+// next.config.js
+const nextConfig = {
+  output: "export",
+  images: { unoptimized: true },
+};
+```
+
+With `output: "export"`, `next build` writes a folder of files. A page that needs a server no longer
+turns into a function without a word. The build fails.
+
+A folder of files can be hosted anywhere. We chose Cloudflare Pages, where
+[requests for static files are free and unlimited](https://developers.cloudflare.com/pages/functions/pricing/),
+and where our dashboard app already was. There was a second reason: Vercel's Hobby plan is for
+non-commercial use, and evnx has a pricing page.
+
+## What needed a new home
+
+`output: "export"` also ignores `redirects()`, `rewrites()` and route handlers that take a POST. This
+is where each one went:
+
+| On Vercel | On Cloudflare Pages |
+|---|---|
+| `redirects()` | `public/_redirects`, same status codes |
+| POST handler for the testimonial form | A Pages Function |
+| `rewrites()` for `/install.sh` | A Pages Function that answers 200 with the script |
+| `rewrites()` for analytics | A Pages Function |
+| Apex to `www` | A Redirect Rule in the dashboard |
+
+`/install.sh` was the one to be careful with. People run `curl -fsSL https://evnx.dev/install.sh | bash`,
+and many copies of that command drop the `L`. Without it `curl` does not follow redirects, so the URL
+must answer `200` on the bare domain. The apex redirect skips that one path.
+
+Right after the switch we ran a script over a list of 86 old URLs, and each one had to reach its page
+in at most one redirect. If you move a site, that list is the most useful file to have. Make it before
+you start, while the old site still answers.
+
+## The part that involves `.env`
+
+Moving hosts means moving environment variables, and that is where a move goes wrong quietly. Two
+notes from ours:
+
+**`NEXT_PUBLIC_` values are baked in at build time.** Setting one in the new dashboard changes nothing
+until the next build. A missing one does not stop the build either; the page just has `undefined` in
+it.
+
+**A new dashboard shows new values in plain text by default.** Mark server keys as *Secret* when you
+create them, not afterwards, and rotate any key that ends up in a screenshot or a screen share. You
+take more of both during a move than in a normal week.
+
+For the next move I would start with the list of names, not the dashboard:
+
+```bash
+evnx validate                      # is my local set complete, and in the right format?
+evnx diff                          # which names does .env lack, or the template lack?
+```
+
+## What I would tell myself in November
+
+- Read the end of the build output each time, not only when it fails.
+- Never put a cached `fetch` in a shared layout, unless you want every page to expire with it.
+- ISR is compute. Each revalidation is a function run that you pay for, or that counts.
+- Give a project that matters its own team. On Hobby the pause covers every project in the team, not
+  only the one that used the CPU.

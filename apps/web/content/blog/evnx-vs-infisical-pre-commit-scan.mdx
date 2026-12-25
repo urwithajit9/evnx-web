@@ -1,0 +1,168 @@
+---
+title: "evnx vs Infisical: What Each Pre-Commit Scan Catches, and What Happens When It Can't Run"
+publishedAt: "2026-12-24"
+excerpt: "Both CLIs can block a commit that contains a secret. I staged the same 26 files in front of evnx 0.16.1 and Infisical 0.46.4. They agree on almost everything. The differences are in two files, two token formats, and what the hook does when its own binary is missing."
+author: "ajit"
+category: "tutorial"
+tags: ["scan", "pre-commit", "infisical", "secrets", "comparison", "evnx"]
+featured: false
+draft: false
+relatedSlugs:
+  - "a-fake-ghp-is-not-a-leak"
+  - "secrets-hiding-in-base64"
+  - "git-hooks-pre-commit-prek-evnx"
+---
+
+Infisical is a secrets platform, and its CLI includes a scanner: `infisical scan`. evnx is a CLI
+for `.env` files, and it has one too: `evnx scan`. Both install a pre-commit hook with one command,
+so if you use either tool, you can have this check today.
+
+> **Disclosure:** I maintain evnx, and I picked the test cases. The script that builds them is
+> [here](/blog/scan-comparison.sh), so you can run both tools on the same files, or add the case I
+> forgot.
+
+**The short answer:** use the one you already have installed. Both block the leaks that matter most.
+If you are choosing, read [what the hook does without its binary](#when-the-binary-is-missing)
+first. I think it matters more than any single detection.
+
+## The setup
+
+```bash
+bash scan-comparison.sh cases ./cases       # ten files, one situation each
+cd cases
+evnx scan --staged
+infisical scan git-changes --staged --verbose --redact
+```
+
+Versions: evnx 0.16.1 and Infisical CLI 0.46.4, both with default settings, on Linux. Every key in
+the files is random and opens nothing.
+
+## Ten situations
+
+| Staged file | evnx | Infisical |
+|---|---|---|
+| Stripe live key in a `.ts` file | reported | reported |
+| AWS key id and secret in a `.py` file | reported | reported |
+| GitHub token, valid checksum | reported | reported |
+| GitHub token, **wrong checksum** | not reported | reported |
+| Password in a `postgres://` URL | reported | reported |
+| Kubernetes Secret, URL in base64 | reported | reported |
+| RSA private key | reported | reported |
+| `SESSION_SECRET=` with 48 random characters | reported | **not reported by default** |
+| A template with placeholders | not reported | not reported |
+| A commit hash, a UUID, an `integrity` hash | not reported | not reported |
+
+Eight rows out of ten are the same. The other two are choices, not bugs.
+
+**The wrong checksum.** GitHub tokens end in six characters computed from the rest. Random text after
+`ghp_` does not pass that check, so evnx treats it as a made-up example and stays quiet
+([how that works](/blog/a-fake-ghp-is-not-a-leak)). Infisical reports it. If you would rather hear
+about every `ghp_`, that is the behaviour you want.
+
+**The session secret.** The value has no recognisable format. Only its name says it is a secret. evnx
+reports it for the name and says so ("flagged by variable name — the value was not checked").
+Infisical has a rule for it too, `generic-api-key`, but at low confidence, and the default floor is
+medium:
+
+```bash
+infisical scan git-changes --staged --confidence low
+```
+
+That finds the session secret. It also reports the sample database URL in the template, the
+kind of noise the default floor is there to avoid.
+
+**The Kubernetes Secret** is a tie with a detail. Infisical flags the manifest as a Kubernetes Secret.
+evnx decodes the value once and says what is inside: a database password, at `data.DATABASE_URL`.
+
+## Sixteen vendor tokens
+
+```bash
+bash scan-comparison.sh vendors ./vendors
+```
+
+This one holds one token each for Slack (bot and webhook), GitLab, npm, SendGrid, Twilio, Shopify,
+Linear, Databricks, DigitalOcean, Telegram, Anthropic, Google, Hugging Face, Postman and HashiCorp
+Vault, each on a line like `client = connect('…')`.
+
+evnx reported all sixteen. Infisical reported fourteen: the Twilio key and the Telegram bot token
+were not in its findings, at low confidence either. My line does not mention the vendor by name,
+and a scanner may reasonably want that before it calls 32 hex characters a Twilio key. Treat this as
+"on this file", not "never".
+
+## When the binary is missing
+
+A hook is a shell script in `.git/hooks`. It depends on a program that can disappear: a new laptop, a
+GUI git client with a different `PATH`, a container. So I removed each tool from `PATH` and committed
+the ten files.
+
+With Infisical's hook, the commit went through:
+
+```text
+$ git commit -m x
+.git/hooks/pre-commit: 7: infisical: not found
+[master (root-commit) 4aa2a0b] x
+ 10 files changed, 32 insertions(+)
+```
+
+The reason is one line in the hook. It blocks when the exit code equals `1`, and "command not found"
+is `127`:
+
+```bash
+infisical scan git-changes -v --staged
+exitCode=$?
+if [ $exitCode -eq 1 ]; then
+```
+
+With evnx's hook, the commit stopped:
+
+```text
+$ git commit -m x
+evnx scan: evnx is not on PATH, so this commit was not checked and is blocked.
+  Install it (https://evnx.dev/install.sh), or commit with git commit --no-verify
+```
+
+Each has a cost. Failing open never gets in anyone's way, and lets a secret through with one line of
+output that is easy to miss. Failing closed is annoying on the day it happens, and you find out that
+day. For a check whose job is to stop a leak, I prefer the second.
+
+If you use Infisical's hook, call the scan from your own script or hook manager and test for
+"not zero" instead of "equals 1":
+
+```bash
+infisical scan git-changes --staged --verbose --redact || exit 1
+```
+
+## Two smaller differences
+
+**What gets printed.** Infisical's hook runs with `-v`, which prints each secret in full in your
+terminal. `--redact` hides it; the hook does not pass it. evnx prints a few characters or the length
+(`ghp_…6T`, `<56 chars>`). It matters when the output goes somewhere: a CI log, a screen share, an AI
+agent's context.
+
+**Husky and `core.hooksPath`.** If your hooks live in `.husky`, `infisical scan install` offers to
+point git back at `.git/hooks`, which would switch your Husky hooks off. [Its docs](https://infisical.com/docs/documentation/platform/secret-scanning/pre-commit-hook)
+say to add the command to `.husky/pre-commit` yourself instead, and that works.
+`evnx scan hook install` writes to whichever folder `core.hooksPath` names.
+
+Both scans gave the same results with the network switched off, so neither needs a connection or an
+account for this. Infisical's CLI has usage telemetry that is on by default; its `--help` names
+`DO_NOT_TRACK=1` as an opt-out. evnx has none.
+
+## Which one
+
+- **You already use Infisical** for your secrets: use its scanner. Add `--redact`, and fail on any
+  non-zero exit code.
+- **Your secrets live in `.env` files:** `evnx scan hook install` is one command, and the same tool
+  checks the `.env` itself.
+- **Neither is a reason to skip the other half.** A pre-commit hook can be passed with
+  `--no-verify`, by anyone, on purpose. Run a scan in CI as well. That is the one nobody can skip.
+
+```bash
+evnx scan hook install                  # before each commit
+evnx scan hook install --pre-push       # before each push
+evnx scan --history origin/main..HEAD   # in CI: every commit the branch adds
+```
+
+If your repository already has findings, start with
+[a baseline](/blog/adopting-evnx-scan-existing-findings). For how the two products differ beyond
+scanning, see [evnx and other env tools](/guides/reference/evnx-and-other-tools).

@@ -83,6 +83,10 @@ export async function FencedCodeBlock({ children }: Props) {
           margin:     0,
           padding:    '1.25rem',       // p-5
           background: 'transparent',
+          // ⚠️ Shiki colours tokens only, and a ```text block has none: it
+          // inherited the page's text colour, which in the light theme is
+          // near-black on this near-black frame. Unreadable, on ~100 pages.
+          color:      'var(--terminal-text)',
           border:     'none',
           borderRadius: 0,
           fontSize:   '0.875rem',      // text-sm
@@ -95,7 +99,7 @@ export async function FencedCodeBlock({ children }: Props) {
         }}
       >
         <code
-          style={{ background: 'transparent', padding: 0 }}
+          style={{ background: 'transparent', color: 'inherit', padding: 0 }}
           dangerouslySetInnerHTML={{ __html: innerHtml }}
         />
       </pre>

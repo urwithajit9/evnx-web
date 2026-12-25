@@ -1,12 +1,12 @@
 ---
 title: "Three Ways People Use evnx: Solo, Team, CI"
-publishedAt: "2026-11-26"
-excerpt: "evnx has about thirty commands, and most people need five of them. Which five depends on who you are: a developer on your own project, a lead who onboards and offboards people, or the engineer who owns the pipeline. This is the short path for each, with evnx 0.16.0."
+publishedAt: "2026-12-24"
+excerpt: "evnx has about thirty commands, and most people need five of them. Which five depends on who you are: a developer on your own project, a lead who onboards and offboards people, or the engineer who owns the pipeline. This is the short path for each, with evnx 0.16.1."
 author: "ajit"
 category: "tutorial"
 tags: ["getting-started", "workflow", "team", "ci", "scan", "vault", "evnx"]
 featured: false
-draft: true
+draft: false
 relatedSlugs:
   - "why-i-built-evnx"
   - "exit-codes-as-an-api"
@@ -19,7 +19,8 @@ them. Which ones you do need depends less on your stack than on your role.
 This post walks through three: **the solo developer**, who wants a working `.env` and no leaked
 keys; **the team lead**, who wants new people set up in minutes and departed people locked out;
 and **the CI or DevOps engineer**, who wants every check to give a clear yes or no. Each section is
-the short path, with real output from evnx 0.16.0 in throwaway folders and fake values. The cloud
+the short path, with real output from evnx 0.16.1 in throwaway folders and fake values (the closing
+"Docs:" line of each command is left out). The cloud
 commands need a signed-in account, so for those the post shows the commands and says what they do,
 from their `--help`, without output.
 
@@ -114,7 +115,7 @@ $ git commit -m "db"
   scanning db.js
 
   ✗  Credentials in a connection string          high
-     db.js:1  <48 chars>
+     db.js:1  <56 chars>
      !  a password in a postgres:// URL, not a placeholder
 
   1 finding  ·  1 high
@@ -242,8 +243,9 @@ it never stops to ask a question nobody is there to answer.
 | `4` | Declined: answered no, or a confirmation was needed with no terminal and no `--yes` |
 | `10`–`15` | Cloud: not signed in, forbidden, plan limit, unreachable, conflict, server error |
 
-`2` is never a finding and `1` is never a failure to run. In 0.16.0 a "no" at a prompt exits `4`
-everywhere, including the vault, org and auth commands that used to exit `0`. In CI there is no
+`2` is never a finding and `1` is never a failure to run. Since 0.16.0 a "no" at a prompt exits
+`4`, including in the vault, org and auth commands that used to exit `0`. (`init` and `undo` still
+exit `0` after a "no" in 0.16.1.) In CI there is no
 terminal, so a command that would ask exits `4` and names `--yes`. Why the table matters is in
 [Exit codes as an API](/blog/exit-codes-as-an-api).
 
@@ -258,7 +260,7 @@ $ evnx validate --format json
 {
   "run": {
     "tool": "evnx",
-    "version": "0.16.0",
+    "version": "0.16.1",
     "schema_version": 1,
     "ruleset": null,
     "features": [
@@ -272,16 +274,16 @@ $ evnx validate --format json
   …
 ```
 
-Check `run.schema_version` before you read the rest. Scan JSON is `schema_version` 3 in 0.16.0:
+Check `run.schema_version` before you read the rest. Scan JSON is `schema_version` 3 since 0.16.0:
 findings have `file` and `line` as fields, so a script does not have to split `location`.
 
 **Scan in CI.** `--format github` turns findings into annotations on the pull request:
 
 ```text
-::error file=app.env,line=1,title=Secret detected (high)::DB_B64 matches Credentials in a connection string. Rotate this credential at its source
+::error file=./app.env,line=1,title=Secret detected (high)::DB_B64 matches Credentials in a connection string. Rotate this credential at its source
 ```
 
-That one is from 0.16.0's new decoding: the secret was inside a base64 value. For a pull request,
+That one comes from the decoding added in 0.16.0: the secret was inside a base64 value. For a pull request,
 scan what the branch adds as well as the files:
 
 ```bash
@@ -319,7 +321,7 @@ once for each new version of a vault, with `EVNX_WATCH_VAULT` and `EVNX_WATCH_VE
 other `EVNX_*` variable. It cannot pull by itself: the command decides what to do, such as restart a
 service that then runs under `cloud run`.
 
-**Pin the version.** Set `EVNX_VERSION=0.16.0` for the install script in CI, and move the pin
+**Pin the version.** Set `EVNX_VERSION=0.16.1` for the install script in CI, and move the pin
 when the pipeline passes on the new one. A server that refuses an evnx as too old now says so
 and exits `11`, instead of failing with a vague error.
 

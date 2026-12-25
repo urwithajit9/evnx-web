@@ -8,7 +8,7 @@ import { EVNX_VERSION, GITHUB_URL } from "@/lib/config";
 import { SearchTrigger, SearchModal } from "@/components/ui/search-modal";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { TESTIMONIALS_ENABLED, docsUrl } from "@evnx/config";
+import { TESTIMONIALS_ENABLED, appUrl, docsUrl } from "@evnx/config";
 import { BrandMark } from "./brand-mark";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 
@@ -69,21 +69,25 @@ export function Header() {
           <Link href="/" className="flex items-center gap-3 group">
             <BrandMark />
             <span className="font-mono font-bold text-text-primary">evnx</span>
-            <span className="hidden sm:block font-mono text-xs text-text-muted border border-border-subtle rounded px-1.5 py-0.5">
+            <span className="hidden sm:block lg:hidden xl:block font-mono text-xs text-text-muted border border-border-subtle rounded px-1.5 py-0.5">
               v{EVNX_VERSION}
             </span>
           </Link>
 
           {/* Desktop nav */}
-          {/* lg, not md: eight links plus the actions overflow a 768px header. */}
-          <nav aria-label="Main" className="hidden lg:flex items-center gap-1">
+          {/* lg, not md: seven links plus the actions overflow a 768px header.
+              ⚠️ At lg the row is nearly full: 1024px holds it with tighter link
+              padding and without the version badge and the ⌘K hint, which come
+              back at xl. Adding a link here means measuring 1024px again; it
+              scrolled sideways once. */}
+          <nav aria-label="Main" className="hidden lg:flex items-center xl:gap-1">
             {NAV_LINKS.map(({ href, label }) => (
               <Link
                 key={href}
                 href={href}
                 aria-current={isActive(href) ? "page" : undefined}
                 className={cn(
-                  "text-sm px-3 py-1.5 rounded transition-colors",
+                  "text-sm px-2 xl:px-3 py-1.5 rounded transition-colors",
                   isActive(href)
                     ? "text-brand-400 bg-brand-500/10"
                     : "text-text-secondary hover:text-text-primary hover:bg-bg-surface"
@@ -96,7 +100,7 @@ export function Header() {
 
           {/* Right actions */}
           <div className="flex items-center gap-2 sm:gap-3">
-            <SearchTrigger />
+            <SearchTrigger className="lg:[&>kbd]:hidden xl:[&>kbd]:flex" />
             <ThemeToggle />
             <a
               href={GITHUB_URL}
@@ -108,6 +112,14 @@ export function Header() {
               <Github className="w-4 h-4" aria-hidden />
             </a>
 
+            {/* Same look as the "Log in" in docs.evnx.dev's header. Without it,
+                someone with an account had no way in from this site. */}
+            <a
+              href={appUrl("/login")}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "hidden sm:inline-flex")}
+            >
+              Log in
+            </a>
             <Link href="/install" className={cn(buttonVariants({ size: "sm" }), "hidden sm:inline-flex")}>
               Install
             </Link>
@@ -145,10 +157,13 @@ export function Header() {
                 {label}
               </Link>
             ))}
-            <div className="pt-3 mt-3 border-t border-border-subtle px-3 flex gap-3">
+            <div className="pt-3 mt-3 border-t border-border-subtle px-3 flex flex-wrap gap-3">
               <Link href="/install" className={buttonVariants()}>
                 Install evnx
               </Link>
+              <a href={appUrl("/login")} className={buttonVariants({ variant: "outline" })}>
+                Log in
+              </a>
               <a
                 href={GITHUB_URL}
                 target="_blank"
