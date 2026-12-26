@@ -38,6 +38,16 @@ export const hero = {
     { label: "Five-minute quick start", href: "", external: false },
   ] as Link[],
 
+  /**
+   * The way to the cloud account from the first screen. The next one was six
+   * screens down. ⚠️ A sentence, not a button: Install stays the page's ask, and
+   * "No account needed" sits right above it, so this says who an account is for.
+   */
+  account: {
+    lead: "Sharing with a team or CI?",
+    label: "Create a free account",
+  },
+
   /** Plain text beside the links. Short facts, no punctuation at the end. */
   // ⚠️ "No telemetry" is a public promise (owner, 2026-11-19, D-V14). Its
   // source is the "What evnx sends over the network" section of

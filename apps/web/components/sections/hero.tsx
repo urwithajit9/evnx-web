@@ -8,6 +8,7 @@ import {
   FEATURED_CHANNELS,
   INSTALL_CHANNEL_COUNT,
   LATEST_TALK,
+  appUrl,
   docsUrl,
   formatDownloads,
   hasDownloadCounts,
@@ -116,6 +117,16 @@ export function Hero() {
             </span>
           ))}
         </div>
+
+        <p className="mt-3 text-sm text-text-muted">
+          {hero.account.lead}{" "}
+          <a
+            href={appUrl("/register")}
+            className="text-brand-400 hover:underline underline-offset-4"
+          >
+            {hero.account.label}
+          </a>
+        </p>
       </div>
 
       <HeroTerminal tabs={hero.terminal.tabs} />
