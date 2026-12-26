@@ -223,7 +223,7 @@ def cloud():
 
     def race():
         """Two pushes at the same moment, until one of them loses."""
-        for attempt in range(8):
+        for attempt in range(20):
             files = {}
             for u in (you, bob):
                 f = u.home / "race.env"
@@ -238,7 +238,8 @@ def cloud():
                 return
             for v in re.findall(r"^\s+(\d+) ", r(you, "evnx cloud history", show=False), re.M)[1:]:
                 r(you, f"evnx cloud delete-version {v} --yes", show=False)
-        h.failures.append("cloud: no push lost the race in 8 tries")
+        h.failures.append("cloud: no push lost the race in 20 tries")
+        push(you, "my-api/production", ENV + "FEATURE_NEW_CHECKOUT=1\n")   # the next section needs two versions
 
     r(you, "git init -q .", show=False)
     r(you, "evnx vault create my-api --environment production --password-stdin", stdin=you.pw, show=False)
@@ -250,8 +251,8 @@ def cloud():
     r(you, "evnx cloud link my-api/production --env .env", cwd=deploy)
     r(you, "tail -3 .evnx.toml")
     r(you, "evnx cloud unlink")
-    r(you, "tail -3 .evnx.toml")   # 0.16.1 leaves `file` behind: the next link would reuse it
-    (you.dir / ".evnx.toml").unlink()
+    r(you, "tail -3 .evnx.toml || true")   # 0.16.1 leaves `file` behind; later versions remove it
+    (you.dir / ".evnx.toml").unlink(missing_ok=True)
     r(you, "evnx cloud link my-api/production", show=False)
     h.section("Pushing the default .env into production")
     (you.dir / ".env").write_text(ENV)
