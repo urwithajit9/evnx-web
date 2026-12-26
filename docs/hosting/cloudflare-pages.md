@@ -89,7 +89,7 @@ Functions.
 | `NEXT_PUBLIC_TESTIMONIALS_ENABLED` | as on Vercel | | |
 | `NEXT_PUBLIC_DOCS_MODE` | `split` | `split` | |
 | `NEXT_PUBLIC_INSTALL_HOST` | as on Vercel | | |
-| `NEXT_PUBLIC_BILLING_LIVE` | as on Vercel | as on Vercel | |
+| `NEXT_PUBLIC_BILLING_LIVE` | `true` | as on web | Checkout is live. Missed in the 2026-12-20 move, and the pricing page stopped selling until 12-26 |
 | `NEXT_PUBLIC_CANONICAL_HOST` | only if set on Vercel | | Default `https://www.evnx.dev` |
 | `NEXT_PUBLIC_SITE_URL` | only if set on Vercel | | |
 

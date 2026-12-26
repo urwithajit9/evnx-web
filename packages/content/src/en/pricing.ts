@@ -21,6 +21,8 @@ export interface PlanCopy {
   features: string[];
   /** Small print under the button. */
   footnote?: string;
+  /** Replaces the two above while self-serve checkout is on (`BILLING_LIVE`). */
+  whenLive?: { ctaLabel: string; footnote: string };
   /** Ribbon text when the plan is highlighted in @evnx/config. */
   ribbon?: string;
 }
@@ -70,12 +72,15 @@ export const pricing: SectionHeading & {
         "Unlimited API tokens",
         "Priority support",
       ],
-      // ⚠️ Says what is actually true. Self-serve checkout does not exist yet
-      // (see BILLING_LIVE in @evnx/config), and "Cancel any time" on a plan
-      // nobody can start implied a purchase flow that returns 404. Restore the
-      // original wording in the same commit that ships billing.
       footnote:
         "Billed per user. Self-serve checkout is coming — create an account and we will get you set up in the meantime.",
+      // ⚠️ What is shown while BILLING_LIVE is on, which it is. The renderer
+      // picks, because this package does not read config. Without this pair the
+      // button led to checkout while the text still said checkout was coming.
+      whenLive: {
+        ctaLabel: "Get Team",
+        footnote: "Billed per user. Cancel any time.",
+      },
     },
     {
       id: "enterprise",
@@ -85,15 +90,14 @@ export const pricing: SectionHeading & {
       features: [
         "Everything in Team",
         "SSO on request (contact us)",
-        "Unlimited audit retention",
         "Invoiced annually",
         "Self-hosting support",
       ],
       // ⚠️ There is no SSO build: it is arranged on request, not included.
-      // Unlimited retention is NOT built yet either (CLAUDE.md P6). This
-      // footnote keeps the tier from being a false promise.
+      // Retention beyond Team's is NOT built yet (CLAUDE.md P6), so it is named
+      // here as roadmap and not in the list above (owner, 2026-12-26).
       footnote:
-        "SSO is on request — contact us to discuss it. Extended retention is on the roadmap; talk to us about timing before you buy.",
+        "SSO is on request — contact us to discuss it. Longer audit history than Team's is on the roadmap; ask us about timing before you buy.",
     },
   ],
 

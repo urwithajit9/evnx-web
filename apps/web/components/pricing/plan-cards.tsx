@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge-status";
 import { Button } from "@/components/ui/button";
 import {
+  BILLING_LIVE,
   PLANS,
   annualPrice,
   annualSavingLabel,
@@ -29,10 +30,10 @@ export function PlanCards() {
 
   // ⚠️ Joined, not zipped. Config order is the source of truth for display
   // order, and a plan with no copy is a visible gap rather than a silent drop.
-  const cards = PLANS.map((plan) => ({
-    plan,
-    copy: pricing.plans.find((c) => c.id === plan.id),
-  }));
+  const cards = PLANS.map((plan) => {
+    const copy = pricing.plans.find((c) => c.id === plan.id);
+    return { plan, copy: copy && BILLING_LIVE ? { ...copy, ...copy.whenLive } : copy };
+  });
 
   return (
     <>
