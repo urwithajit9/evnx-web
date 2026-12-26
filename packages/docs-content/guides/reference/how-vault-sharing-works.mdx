@@ -3,13 +3,13 @@ title: "How Sharing a Vault Works"
 section: reference
 order: 6
 publishedAt: "2026-10-22"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-27"
 excerpt: "Which key opens a vault someone shared with you: three people, seven steps, and each person's path from their own password to the same vault key, with a diagram for every step."
 difficulty: beginner
 timeToComplete: "15 minutes"
 tags: ["cloud", "vault", "sharing", "cryptography", "zero-knowledge", "team"]
-commands: ["auth login", "auth register", "cloud pull", "cloud push", "vault create", "vault leave", "vault list", "vault revoke", "vault share"]
-evnxVersion: "0.15.0"
+commands: ["auth login", "auth register", "cloud link", "cloud pull", "cloud push", "vault create", "vault leave", "vault list", "vault revoke", "vault share"]
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/cloud-sync-quickstart
 draft: false
@@ -63,11 +63,11 @@ A role decides what the server will **hand you**. It cannot give anyone the abil
 **decrypt**, because the server never holds an unlocked key to give.
 
 <Callout type="info" title="Everything on this page was run">
-Every command and every output below comes from the evnx 0.10.18 release binary
-against a local evnx-server built from the same commit as `api.evnx.dev`, with three
-throw-away accounts. The values in the example file are made up. Where an output
-names the server, it shows `https://api.evnx.dev`, the address you will see, in place
-of the local test server's.
+Every command and every output below comes from the evnx 0.16.1 release binary
+against a local evnx-server, with three throw-away accounts. The values in the example
+file are made up, and folders are shown under each person's home. Where an output names
+the server, it shows `https://api.evnx.dev`, the address you will see, in place of the
+local test server's.
 </Callout>
 
 ---
@@ -158,8 +158,11 @@ evnx vault create myapp --environment production
 ```
   ✓ created myapp/production
 
-  Push a .env into it with:  evnx cloud push --vault myapp/production
+  Next:  evnx cloud push --vault myapp/production   (or bind this folder once with  evnx cloud link --vault myapp/production  and a bare  evnx cloud push  works)
 ```
+
+(`cloud link` takes the vault as a plain argument, `evnx cloud link myapp/production`; the
+`--vault` in that hint is a mistake in 0.16.1.)
 
 Before any of this, AJ's password has to open AJ's own locked keypair. A mistyped
 password is refused here, so no vault is ever sealed under a typo (v0.10.18+).
@@ -191,7 +194,7 @@ evnx cloud push --vault myapp/production
 ```
 
 ```
-  file      ./.env.production (matched the vault environment)
+  file      /home/aj/myapp/.env.production (matched the vault environment)
   ✓ pushed ./.env.production to myapp/production as version 1
 ```
 
@@ -232,9 +235,11 @@ evnx vault share myapp/production --with roy@example.test --role viewer
 
 ```
   ✓ shared myapp/production with joy@example.test as developer
-  vault id  bed17154-430e-4e6f-aebf-32a7cdb40931
+  vault id  07492494-dc0f-4936-ab78-845ae5d959ef
   key wrap  hybrid X25519 + ML-KEM-768
   ml-kem ct 1452 chars
+
+  Role: developer. To raise it:  evnx vault role myapp/production --user joy@example.test --role admin
 
   They can pull it with:  evnx cloud pull --vault myapp/production
 ```
@@ -297,11 +302,11 @@ evnx cloud pull --vault myapp/production --env .env.production
 
 ```
   NAME   ENVIRONMENT  ROLE       VERSIONS  UPDATED
-  myapp  production   developer         1  2026-10-22
+  myapp  production   developer         1  2026-12-26
 ```
 
 ```
-  file      .env.production (--env)
+  file      /home/joy/myapp/.env.production (--env)
   ✓ pulled version 1 of myapp/production into .env.production
 ```
 
@@ -344,11 +349,11 @@ Error: that master password did not open your keypair, so it is not the one this
 
 <Callout type="tip" title="Which file a pull writes">
 Without `--env`, a first pull into a folder that has no `.env.production` yet writes
-`.env` and warns that it came from a production vault:
+`.env`:
 
 ```
-  file      ./.env (default)
-  ! writing to a production vault from ./.env — pass --env-name or --env if that is not what you meant
+  file      /home/joy/myapp/.env (default)
+  ✓ pulled version 1 of myapp/production into ./.env
 ```
 
 Pass `--env .env.production` to keep the same name as on AJ's machine.
@@ -368,10 +373,11 @@ evnx cloud push --vault myapp/production --env .env.production
 
 Joy unlocks Joy's copy exactly as in step 5 and encrypts version 2 with it. There is
 one vault key, so AJ and Roy decrypt Joy's version with their own copies. Roy is
-a viewer, so the server refuses Roy's push:
+a viewer, so the server refuses Roy's push (exit `11`):
 
 ```
 Error: Insufficient permissions
+  This needs the developer role; ask the vault owner.
 ```
 
 Joy can't pass the vault on, either. Sharing needs the admin role, and the CLI says
@@ -444,7 +450,24 @@ evnx vault revoke myapp/production --user roy@example.test
   They can no longer read anything pushed from now on.
   They may still hold copies of what they could already read —
   rotate those secrets at their source.
+
+  Rotate at the source
+  They could read these credentials, and revoking cannot recall them.
+  Replace each one where it was issued:
+    AWS  https://console.aws.amazon.com/iam
+      AWS_SECRET_ACCESS_KEY
+    Sentry  https://docs.sentry.io/concepts/key-terms/dsn-explainer/
+      SENTRY_DSN
+    Stripe  https://dashboard.stripe.com/apikeys
+      STRIPE_SECRET_KEY
+    Provider not known  (where it was issued)
+      DATABASE_URL
+  Also readable, not credentials by name: PORT
+  myapp/production: names read from its 2 version(s). A version deleted earlier may have held more.
 ```
+
+It asks before it starts and reads AJ's master password once. The list at the end names
+what Roy could have read, so AJ knows what to replace.
 
 Deleting Roy's row would not be enough. Roy may have kept the unlocked vault key,
 and it would open every blob, including ones pushed later. So `revoke` **rotates the
@@ -629,9 +652,10 @@ the only thing that opens Joy's private key, and it is never stored.
 **How does a CI pipeline read a vault?**
 An [API token](/guides/integrations/ci-cd-cloud-tokens) lets a pipeline reach the
 server, but the server holds only locked copies. To decrypt, the pipeline also needs
-the master password, kept as a CI secret and piped in:
-`echo "$EVNX_PASSWORD" | evnx cloud pull --vault myapp/production --password-stdin`.
-On the runner it becomes the master key, exactly as on a laptop.
+the master password and the owner's sealed key material, so there are three CI secrets:
+`EVNX_TOKEN`, `EVNX_MASTER_PASSWORD` and `EVNX_KEY_BUNDLE`. A token scoped to one vault names
+it by id: `evnx cloud pull --vault "$EVNX_VAULT_ID"`. On the runner the password becomes the
+master key, exactly as on a laptop.
 
 **Why isn't AJ's own copy locked with the public-key method too?**
 It doesn't need to be, and it is safer this way. A copy locked symmetrically under

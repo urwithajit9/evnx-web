@@ -3,13 +3,13 @@ title: "evnx cloud"
 section: commands
 order: 9
 publishedAt: "2026-09-16"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-27"
 excerpt: "Push and pull encrypted .env files across machines and CI. Encryption happens locally, version numbers are authenticated, and the server only ever holds ciphertext."
 difficulty: intermediate
 timeToComplete: "12 minutes"
 tags: ["cloud", "sync", "encryption", "ci-cd", "versioning", "evnx"]
-commands: ["auth", "auth key-bundle", "auth status", "auth token create", "cloud", "cloud audit", "cloud delete-version", "cloud diff", "cloud export", "cloud history", "cloud link", "cloud pull", "cloud push", "cloud run", "cloud status", "cloud unlink", "cloud watch", "convert", "diff", "org", "restore", "run", "spec init", "update", "vault", "vault delete", "vault list", "vault share"]
-evnxVersion: "0.15.0"
+commands: ["auth", "auth key-bundle", "auth status", "auth token create", "cloud", "cloud audit", "cloud delete-version", "cloud diff", "cloud export", "cloud history", "cloud link", "cloud pull", "cloud push", "cloud run", "cloud status", "cloud unlink", "cloud watch", "convert", "diff", "org", "restore", "run", "spec init", "update", "vault", "vault delete", "vault list", "vault members", "vault share"]
+evnxVersion: "0.16.1"
 prerequisites:
   - commands/auth
   - commands/vault
@@ -94,7 +94,14 @@ The file is the project's one `.evnx.toml`: the config in force, found at or abo
 `.evnx.toml` is project-level and meant to be committed — a vault name is not a secret. Credentials never go there; they live in `~/.config/evnx/` at mode 0600.
 </Callout>
 
-`evnx cloud unlink` removes the binding and touches nothing else.
+`evnx cloud unlink` removes the vault from `.evnx.toml` and touches nothing else.
+
+<Callout type="warning" title="unlink keeps the file from link --env">
+In 0.16.1, `unlink` removes `vault` but leaves `[cloud] file` in `.evnx.toml`. If you bound a
+file with `link --env` and later run `evnx cloud link` for another vault, `push` and `pull`
+still use the old file. Delete the `file = "…"` line by hand, or pass `--env` when you link
+again. The `file` line that `push` prints shows which file it is about to send.
+</Callout>
 
 ---
 
@@ -138,9 +145,10 @@ before it encrypts anything:
 
 ```text
   file      /home/you/my-api/.env (default)
-  ! pushing to a production vault from ./.env — pass --env-name or --env if that is not what you meant
 Push ./.env into production vault my-api/production? [y/N]
 ```
+
+With `--yes` there is no question, and one warning line says the same instead.
 
 With no terminal (a script, a CI job), it is refused with exit `4` (**v0.15.0**; it was `2`) instead of pushing:
 
@@ -151,7 +159,7 @@ Error: there is no terminal to confirm with.
   evnx cloud push --vault my-api/production --yes
 ```
 
-Answering **no** exits `4` (**v0.16.0**; it printed "Cancelled" and exited `0`).
+Answering **no** prints `Nothing was pushed.` and exits `4` (**v0.16.0**; it exited `0`).
 
 Only that case asks. A file you named with `--env`, `--env-name` or `[cloud] file` never does, and
 neither does a derived `.env.production`. By id, a signed-in session looks the
@@ -161,16 +169,23 @@ so it is not asked.
 ### A push that removes most of the keys asks first — **v0.15.0+**
 
 When the file lacks **more than half** of the previous version's keys (and that version had at
-least 4), `push` prints the names it would remove, never values, and asks (default No):
+least 4), `push` prints the names it would remove, never values, and asks (default No),
+after the master password:
 
 ```text
-removes 6 of 8 keys: DB_URL, REDIS_URL, SMTP_HOST, SMTP_USER, STRIPE_KEY, SENTRY_DSN
+! this push removes 3 of 4 keys: AWS_SECRET_ACCESS_KEY, DATABASE_URL, STRIPE_SECRET_KEY (version 1 has 4).
+Push it to my-api/production anyway? [y/N]
 ```
 
 It lists the first 10 names. `--yes` goes ahead; without a terminal and without `--yes` it exits `4`,
 and **v0.16.0** so does answering no (it exited `0`).
 A deploy script that deliberately shrinks a vault needs `--yes`. This is the guard against pushing
 the wrong file over a good vault.
+
+<Callout type="warning" title="Keep your --env when you add --yes">
+With no terminal, 0.16.1 suggests `evnx cloud push --vault my-api/production --yes`, without the
+`--env` you passed. Run as printed, that pushes the default file. Add `--yes` to your own command.
+</Callout>
 
 <OptionTable>
   <Option flag="--vault" type="string">Vault to push to: `name`, `name/environment`, or an id. Optional in a bound directory.</Option>
@@ -260,10 +275,11 @@ asks. Answering no leaves the file alone and **exits `4`**, as `restore` does:
 ```
 
 Before 0.12.0 a declined pull exited `0`, so a script could not tell that nothing was
-written. With no terminal it stops (exit `2`) and names `--yes`. Whichever way the yes comes, **the replaced file is kept as `.env.bak`**
+written. With no terminal it stops (exit `4`) and names `--yes`. Whichever way the yes comes, **the replaced file is kept as `.env.bak`**
 (**v0.14.0+**: one copy, replaced on each pull, and old `.bak.N` copies of that file are
-removed), protected by `.gitignore` like the file itself (one `*.bak` line), and the pull says so:
-`✓ kept the previous ./.env as ./.env.bak`. The write is atomic, goes through a symlink
+removed), and the pull says so: `✓ kept the previous ./.env as ./.env.bak   undo: evnx undo .env`.
+The copy gets the same `.gitignore` step as the file: `--gitignore`, or yes at the prompt, adds one
+`*.bak` line, and with no terminal it is a warning. The write is atomic, goes through a symlink
 rather than replacing it, and an existing file keeps its mode, with a warning if others
 can read it (**v0.11.0+**; it was forced to `0600`). **v0.15.0+**: `cloud pull` writes the pulled
 file `600` whatever mode it had, and the `.bak` it keeps is private too. To compare first without writing
@@ -278,14 +294,22 @@ master-password unlock opens every vault, and they are merged left to right: the
 vault's keys, then each later vault's new keys.
 
 ```bash
-evnx cloud run --vault acme/shared --vault acme/prod -- ./deploy.sh
-evnx cloud pull --vault acme/shared --vault acme/prod
+evnx cloud run --vault acme-shared/production --vault acme/production -- ./deploy.sh
+evnx cloud pull --vault acme-shared/production --vault acme/production
 ```
 
 - **A key held by two or more of the vaults is an error** (exit `2`) before the command
-  runs or a file is written: `DATABASE_URL is in both acme/shared and acme/prod`.
+  runs or a file is written:
+
+  ```text
+  Error: 1 variable(s) are in more than one of the given vaults:
+    DATABASE_URL is in both acme-shared/production and acme/production
+    Nothing was run or written. Pass --allow-override to let the later vault win, or drop the key from one of them.
+  ```
+
 - `--allow-override` lets the later vault win instead. Each overlap is named on stderr
-  (the key and the winning vault, never a value).
+  (the key and the winning vault, never a value):
+  `· DATABASE_URL is in acme-shared/production, acme/production; acme/production wins`.
 - `--version` selects a version of one vault, so it is refused with more than one
   `--vault`.
 - `--include` / `--exclude` and `--env` / `--env-name` apply to the merged result. A
@@ -424,7 +448,9 @@ evnx cloud run --vault my-api/production --min-version 12 -- ./deploy.sh
 ```
 
 - It is checked for **each** `--vault`, **before** the master password is asked for, and
-  names every vault that is too old. The command does not run and evnx exits `2`.
+  names every vault that is too old
+  (`my-api/production is at version 5; --min-version 12 requires at least 12. Nothing was run.`).
+  The command does not run and evnx exits `2`.
 - `--version V` with V below N is refused before any request.
 - `--flag` wins over the variable, and `EVNX_MIN_VERSION` is **not passed to the command**.
 
@@ -536,8 +562,6 @@ warning on stderr naming both numbers:
   A newer version may have been removed (an admin may have deleted it with `evnx cloud delete-version --latest`), or the server may be serving older data than it did (a rollback or a restored backup). Check `evnx cloud history --vault my-api/production` before you rely on this.
 ```
 
-(**v0.16.0** wording, from the evnx source.)
-
 It is a **hint** and never stops the command. It is per machine, so a new machine starts blank,
 and `vault delete` forgets the vault. The warning repeats until the server catches up.
 
@@ -547,28 +571,36 @@ and `vault delete` forgets the vault. The warning repeats until the server catch
 and a removal would silently change what every consumer receives. It points to `--latest`:
 
 ```text
-Error: version 4 is the latest version of my-api/production, and deleting it would change what `evnx cloud pull` and `evnx cloud run` return without anyone asking for that.
+Error: version 6 is the latest version of my-api/production, and deleting it would change what `evnx cloud pull` and `evnx cloud run` return without anyone asking for that.
   To delete it anyway, say so: `evnx cloud delete-version --latest --vault my-api/production`.
   Nothing has been changed.
 ```
 
 `evnx cloud delete-version --latest` (admin) deletes it. Before it asks, it shows the
-version and names the one that takes over, for example:
+version and names the one that takes over:
 
 ```text
-  Delete version 4, the latest? Version 3 (4 key(s), pushed 2026-10-24) becomes the latest: `evnx cloud pull` and `evnx cloud run` return it from now on.
+  This deletes one version, permanently.
+
+  vault     my-api/production
+  version   6
+  contents  6 key(s), 216 B, pushed 2026-12-26T16:44:01.656600Z
+
+  The encrypted blob is removed from storage. The server never held anything that could rebuild it, so there is no undo.
+
+  Delete version 6, the latest? Version 5 (6 key(s), pushed 2026-12-26) becomes the latest: `evnx cloud pull` and `evnx cloud run` return it from now on.
+Type my-api/production to confirm:
 ```
 
 Then you type the vault's full name to confirm; `--yes` skips both, for CI. After the
 delete:
 
 ```text
-  ✓ deleted version 4
-  version 3 is now the latest. Other machines that had seen version 4 will warn that the latest went down.
+  ✓ deleted version 6
+  version 5 is now the latest. Other machines that had seen version 6 will warn that the latest went down.
 ```
 
-(These lines are from the evnx 0.16.0 source, filled in with the sample vault above; this
-page did not run them against a server.)
+Below the admin role, the server refuses the delete with exit `11`.
 
 - The version deleted is always the number just listed, so a push that lands in between is
   never the one removed.
@@ -600,6 +632,9 @@ With no arguments it compares the two newest versions, which is usually the ques
   - LEGACY_TOKEN
 
   2 added  ·  1 removed  ·  2 unchanged
+
+  Values may also have changed in the keys both versions share —
+  evnx cannot see values, so it cannot say.
 </TerminalOutput>
 
 <Callout type="warning">
@@ -649,13 +684,13 @@ decrypted in memory (it needs the master password, or `--password-stdin`), value
 never printed, and nothing is written.
 
 <TerminalOutput title="evnx cloud diff --local">
-  evnx cloud diff --local  .env ↔ version 3 of my-api/production
+  evnx cloud diff --local  ./.env ↔ version 3 of my-api/production
 
   + SENTRY_DSN  only in the vault
-  - LOCAL_DEBUG  only in .env
+  - LOCAL_DEBUG  only in ./.env
   ~ DATABASE_URL  value differs
 
-  1 only in the vault  ·  1 only in .env  ·  1 changed
+  1 only in the vault  ·  1 only in ./.env  ·  1 changed
 </TerminalOutput>
 
 It exits `0` when the file is identical to the version and `1` when it is not, so it is
@@ -683,9 +718,9 @@ Runs in the foreground until Ctrl-C, like `tail -f`. It tells you when a new ver
   Polling every 5s · metadata only, no password · Ctrl-C to stop
   Your own pushes are skipped; --include-mine shows them.
 
-  ▲ v3 · +FEATURE_NEW_CHECKOUT · 2026-10-24 21:51
+  ▲ v3 · +FEATURE_NEW_CHECKOUT · 2026-10-24 21:51 UTC
     evnx cloud pull --vault my-api/production
-  ▲ v4 · -SENTRY_DSN · 2026-10-24 21:52
+  ▲ v4 · -SENTRY_DSN · 2026-10-24 21:52 UTC
     evnx cloud pull --vault my-api/production
 </TerminalOutput>
 
@@ -717,6 +752,7 @@ evnx cloud watch --on-change -- sh -c 'echo "$EVNX_WATCH_VAULT v$EVNX_WATCH_VERS
   afterwards.
 - A failing command prints one warning, such as
   `the --on-change command ./notify.sh exited 1 for v5; watching goes on.`, and watching goes on.
+- `watch` prints `running ./notify.sh for v3` when it starts the command.
 - With `--once` it runs when the vault is past the latest version this machine has seen.
 - It cannot pull: `evnx cloud pull` inside the command asks for the master password.
 
@@ -730,7 +766,7 @@ not v3, because v3 was theirs. `--include-mine` shows every push.
 
 Before, a failed poll showed only under `--verbose`, so an expired login looked
 exactly like a quiet vault. Now, from the third failed poll in a row, it says so on
-stderr, it says when polling works again, and after ten in a row it stops with exit 2:
+stderr, it says when polling works again, and after ten in a row it stops with exit `13`:
 
 <TerminalOutput title="evnx cloud watch — the server goes away">
   ! 3 polls in a row have failed (stopping at 10): could not reach https://api.evnx.dev: Connection refused (os error 111)
@@ -740,6 +776,8 @@ stderr, it says when polling works again, and after ten in a row it stops with e
   ! 9 polls in a row have failed (stopping at 10): could not reach https://api.evnx.dev: Connection refused (os error 111)
 Error: stopped after 10 failed polls in a row: could not reach https://api.evnx.dev: Connection refused (os error 111)
   Check the connection and your login (`evnx auth status`), then run `evnx cloud watch` again.
+
+No verdict: the server could not be reached. This is not a clean result.
 </TerminalOutput>
 
 ⓘ Output from a local test server, shown here as `https://api.evnx.dev`.
@@ -780,11 +818,12 @@ Pushes, pulls, member changes, re-keys and token creation, newest first. Any mem
   WHEN                 WHAT            WHO                   DETAIL
   2026-10-05 14:02:11  push            you@example.com       version 3
   2026-10-04 09:41:55  pull            ci@example.com        version 2
-  2026-09-24 16:20:03  member_grant    you@example.com       bob@example.com as developer
+  2026-09-24 16:20:03  member_grant    you@example.com       developer
   2026-09-16 11:07:40  vault_rekey     (deleted account)     re-wrapped for 2 members
 </TerminalOutput>
 
-**v0.13.0+** — the DETAIL column names who was removed. A revoke is logged as a re-key,
+A `member_grant` row shows the role that was given, not who received it: `evnx vault members` has
+the names. **v0.13.0+** — the DETAIL column names who was removed. A revoke is logged as a re-key,
 so it reads `removed ex@acme.dev; re-wrapped for 2 members`. When the server cannot resolve
 the member, it names the member's id instead (`removed a member (id 1a2b3c4d…)`). The reads
 a re-key makes to re-encrypt each version show as `read for rekey` (for example
@@ -846,7 +885,14 @@ rather than a promise. It is not the command for CI — that is `run`, above.
 
 ## Conflicts, and why a retry is not enough
 
-Every push carries the version it was based on. If someone else pushed in between, the server answers **409 Conflict**. **v0.13.0+** — the command exits `14`.
+Every push carries the version it was based on. If someone else pushed in between, the server answers **409 Conflict**. **v0.13.0+** — the command exits `14`:
+
+```text
+Error: Remote is at version 6. Pull latest before pushing (you based on 5).
+  You based this push on version 5. Pull first, re-apply your changes, then push again — the version number is authenticated into the ciphertext, so the same bytes cannot simply be re-sent.
+
+No verdict: the server holds a newer version. This is not a clean result.
+```
 
 <Callout type="danger" title="A 409 requires re-encryption, not a retry">
 This is the single most important thing to understand about evnx cloud, and it is not how most sync tools behave.
@@ -866,7 +912,7 @@ This is not bureaucracy. It is what stops a malicious or compromised server repl
 evnx cloud status
 ```
 
-Reports whether this machine has credentials, whether the directory is bound, and which server it will reach. **v0.14.0+** — and the version of evnx that is asking, on a `client` line (`client    evnx 0.14.0`), so a pasted `status` says which build produced it. `evnx auth status` prints the same line. Compare with `evnx auth status`, which asks the server about your **account**.
+Reports whether this machine has credentials, whether the directory is bound, and which server it will reach. **v0.14.0+** — and the version of evnx that is asking, on a `client` line (`client    evnx 0.16.1`), so a pasted `status` says which build produced it. `evnx auth status` prints the same line. Compare with `evnx auth status`, which asks the server about your **account**.
 
 By default this reads local files only, so it works offline and never touches the
 network.
@@ -892,10 +938,11 @@ evnx cloud status --ping
 ```text
 evnx cloud
   server    https://api.evnx.dev
-  client    evnx 0.14.0
+  client    evnx 0.16.1
   account   you@example.com
   status    signed in
-  token     expired — renewed automatically on the next command
+  token     valid for another 13m
+  vault     my-api/production
 
   reachable yes (server ok v0.1.0)
 ```
@@ -1007,7 +1054,8 @@ command started by `evnx run` or `evnx cloud run` never inherits it.
 `EVNX_MASTER_PASSWORD_FILE` names a file whose **first line** is the password (nothing else
 is trimmed). The order is `--password-stdin`, then `EVNX_MASTER_PASSWORD_FILE`, then
 `EVNX_MASTER_PASSWORD`, then the prompt. A use of the file is announced on stderr, with its
-path and without the value; a missing or empty file is an error.
+path and without the value; a missing or empty file is an error. A file that other users can read
+also gets a warning with the `chmod 600` that fixes it.
 
 ```text
   ! using the master password from EVNX_MASTER_PASSWORD_FILE (/run/secrets/evnx-master). Any process that can read this environment can read it; in CI, prefer an API token (EVNX_TOKEN).
