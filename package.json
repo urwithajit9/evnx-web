@@ -28,6 +28,7 @@
     "cli:diff": "node scripts/diff-cli-surface.mjs",
     "guide:commands": "node scripts/sync-guide-commands.mjs",
     "guide:commands:check": "node scripts/sync-guide-commands.mjs --check",
+    "cloud:capture": "python3 scripts/cloud-guides/capture.py",
     "check:llms": "node scripts/check-llms.mjs"
   },
   "devDependencies": {
