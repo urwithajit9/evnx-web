@@ -3,13 +3,13 @@ section: "use-cases"
 order: 3
 title: "Sharing a Vault, and Taking It Back"
 publishedAt: "2026-09-29"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-27"
 excerpt: "The full two-account walkthrough: share an encrypted vault, have the other person pull it, then revoke and confirm the old key no longer works. Offboard someone from every vault in one command."
 difficulty: "intermediate"
 timeToComplete: "20 minutes"
 tags: ["cloud", "vault", "sharing", "team", "revocation", "workflow"]
 commands: ["auth register", "cloud link", "cloud pull", "cloud push", "vault create", "vault leave", "vault list", "vault members", "vault rekey", "vault revoke", "vault role", "vault share"]
-evnxVersion: "0.16.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/cloud-sync-quickstart
   - commands/vault
@@ -51,12 +51,11 @@ evnx cloud push --vault my-app/production
 ```
   ✓ created my-app/production
 
-  Push a .env into it with:  evnx cloud push --vault my-app/production
+  Next:  evnx cloud push --vault my-app/production   (or bind this folder once with  evnx cloud link --vault my-app/production  and a bare  evnx cloud push  works)
 ```
 
 ```
-  file      ./.env (default)
-  ! pushing to a production vault from ./.env — pass --env-name or --env if that is not what you meant
+  file      /home/you/my-app/.env (default)
 Push ./.env into production vault my-app/production? [y/N] yes
   ✓ pushed ./.env to my-app/production as version 1
 ```
@@ -65,7 +64,7 @@ Pass `--vault`: a folder isn't tied to a vault until you run
 `evnx cloud link my-app/production`. Pushing the default `.env` into a production
 vault asks first (**v0.10.18+**), because a forgotten `--env` is how development
 secrets end up in production. Name the file `.env.production` and the push picks it
-up without the warning or the question. In a script with no terminal, the push is
+up without the question. In a script with no terminal, the push is
 refused unless you add `--yes` or name the file with `--env`.
 
 Your `.env` is encrypted on this machine. The server receives ciphertext and a
@@ -83,7 +82,8 @@ locally** so it can be re-wrapped to the recipient. The server cannot grant acce
 itself, because it has never held the key in a usable form.
 
 <Callout type="info" title="Roles">
-`--role` takes `viewer`, `developer` or `admin`, and defaults to `developer`.
+`--role` takes `viewer`, `developer` or `admin`, and defaults to `viewer` (**v0.15.0**; it was
+`developer`).
 
 - **viewer** — pull only
 - **developer** — pull and push
@@ -166,12 +166,11 @@ evnx cloud pull --vault my-app/production
 
 ```
   NAME    ENVIRONMENT  ROLE       VERSIONS  UPDATED
-  my-app  production   developer         1  2026-10-22
+  my-app  production   developer         1  2026-12-26
 ```
 
 ```
-  file      ./.env (default)
-  ! writing to a production vault from ./.env — pass --env-name or --env if that is not what you meant
+  file      /home/teammate/my-app/.env (default)
   ✓ pulled version 1 of my-app/production into ./.env
 ```
 
@@ -224,6 +223,8 @@ evnx vault share my-app/production --with sam@example.com --role developer
 ```
   ✓ shared my-app/production with sam@example.com as developer
 
+  Role: developer. To raise it:  evnx vault role my-app/production --user sam@example.com --role admin
+
   They can pull it with:  evnx cloud pull --vault my-app/production
 ```
 
@@ -272,8 +273,7 @@ evnx vault revoke my-app/production --user teammate@example.com
 
 Since 0.16.0 the output goes on with a checklist of what to rotate: the names of
 the credentials in the vault, grouped by who issued them. Only names are printed,
-never a value. This part is from evnx's own tests, run against the 0.16.0 binary with
-a mock server, for a vault named `app/production`:
+never a value. For a vault that holds these four names:
 
 ```
   Rotate at the source
@@ -286,7 +286,7 @@ a mock server, for a vault named `app/production`:
     Provider not known  (where it was issued)
       DATABASE_URL
   Also readable, not credentials by name: PORT
-  app/production: names read from its 2 version(s). A version deleted earlier may have held more.
+  my-app/production: names read from its 1 version(s). A version deleted earlier may have held more.
 ```
 
 The names come from every version in the vault, read while it is re-keyed, so no
@@ -334,8 +334,7 @@ evnx cloud pull --vault my-app/production --yes
 ```
 
 ```
-  file      ./.env (default)
-  ! writing to a production vault from ./.env — pass --env-name or --env if that is not what you meant
+  file      /home/you/my-app/.env (default)
   ✓ pulled version 1 of my-app/production into ./.env
 ```
 

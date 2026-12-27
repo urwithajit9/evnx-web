@@ -3,13 +3,13 @@ title: "API Tokens in CI/CD"
 section: integrations
 order: 4
 publishedAt: "2026-09-16"
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-27"
 excerpt: "Pull encrypted secrets into a pipeline with a scoped API token — and understand exactly what a runner can and cannot do with it."
 difficulty: intermediate
 timeToComplete: "12 minutes"
 tags: ["ci-cd", "cloud", "tokens", "github-actions", "security", "evnx"]
 commands: ["auth key-bundle", "auth login", "auth status", "auth token create", "auth token list", "auth token revoke", "cloud history", "cloud pull", "cloud run", "vault list", "vault members"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - commands/auth
   - commands/cloud
@@ -121,8 +121,8 @@ Error: this server no longer gives key material to API tokens: create a key bund
 ```
 
 That is the signal to add the third secret. A value that is not a bundle gets one of three
-messages instead: it does not start with `evnxkb1_` (or was cut short when pasted), its body
-is damaged, or it is a version this evnx does not read. In every case, create a new one with
+messages instead, with exit `2`: it does not start with `evnxkb1_` (or was cut short when pasted),
+its body is damaged, or it is a version this evnx does not read. In every case, create a new one with
 `evnx auth key-bundle`.
 
 `evnx auth status` under a token shows whether the bundle is there:
@@ -130,13 +130,21 @@ is damaged, or it is a version this evnx does not read. In every case, create a 
 ```text
 evnx account
   server    https://api.evnx.dev
-  client    evnx 0.14.0
+  client    evnx 0.16.1
   using     API token (from EVNX_TOKEN)
   key bundle  set (EVNX_KEY_BUNDLE)
   account   details need a signed-in session (`evnx auth login`)
 ```
 
 (`not set` and `from file (EVNX_KEY_BUNDLE_FILE)` are the other two readings.)
+
+<Callout type="info" title="If evnx auth status fails with a token">
+Some servers still hand sealed key material to tokens. Against one of those, `evnx auth status`
+in 0.16.1 cannot read the short answer a token gets and exits `2` with
+``could not read the server's response: missing field `user_id` ``. The token itself is fine:
+`cloud pull`, `run` and `history` work. Test a token with
+`evnx cloud history --vault "$EVNX_VAULT_ID"` instead.
+</Callout>
 
 ---
 
@@ -150,8 +158,10 @@ evnx auth token list
 evnx auth token revoke ci-deploy
 ```
 
-The name is **positional**. `--scope` is `read` or `read_write`; omitting `--expires-in-days`
-mints a token that never expires. **v0.14.0+** — `create` also prints the
+The name is **positional**. `--scope` is `read` (the default) or `read_write`. **v0.15.0+** —
+`--vault` or `--all-vaults` is required, and a token expires after **90 days** unless you pass
+`--expires-in-days N`, or `--no-expiry` for one that never does. Put the date in your calendar:
+an expired token exits `10` and the pipeline stops. **v0.14.0+** — `create` also prints the
 [key bundle](#the-recommended-setup-three-secrets) to store as `EVNX_KEY_BUNDLE`; both are
 shown once, and `--no-key-bundle` leaves the bundle out. With `-q` (**v0.10.18+**) the new
 token is the only thing printed, alone on stdout, so it can go straight into your CI
@@ -212,6 +222,9 @@ evnx vault list --verbose
 ```
 
 ```text
+  NAME    ENVIRONMENT  ROLE       VERSIONS  UPDATED
+  my-api  production   owner             1  2026-12-26
+
   0453e5f6-f1fd-476c-b083-626430cb7639 my-api/production
 ```
 

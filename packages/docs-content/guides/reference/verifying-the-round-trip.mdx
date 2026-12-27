@@ -3,13 +3,13 @@ title: "Verifying the Round Trip"
 section: reference
 order: 7
 publishedAt: "2026-09-23"
-updatedAt: "2026-11-17"
+updatedAt: "2026-12-27"
 excerpt: "Check evnx's zero-knowledge claims yourself: a byte-identical push/pull round trip, and proof that evnx cloud run keeps secrets out of ps and propagates a child's exit code. Real commands, real output."
 difficulty: intermediate
 timeToComplete: "15 minutes"
 tags: ["cloud", "zero-knowledge", "verification", "testing", "security", "evnx"]
 commands: ["auth status", "cloud history", "cloud link", "cloud pull", "cloud push", "cloud run", "cloud status", "cloud unlink", "convert", "migrate", "vault delete"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/cloud-sync-quickstart
 draft: false
@@ -28,11 +28,11 @@ run before tagging a release, with the output from an actual run so you know wha
 looks like.
 
 <Callout type="info">
-**The output on this page is real.** It comes from a run on 2026-09-23 against
-`api.evnx.dev` (server `v0.1.0`), using a binary built from the commit that became v0.5.0.
-Two things are normalised: the account email reads `you@example.com`, and the scratch
-directory is shown as `/tmp/evnx-roundtrip` throughout even though the last steps were run
-in a second one. Nothing else is edited.
+**The output on this page is real.** It comes from a run on 2026-12-26 with evnx 0.16.1
+against a local evnx-server. Three things are normalised: the server reads
+`https://api.evnx.dev`, the account email reads `you@example.com`, and the scratch directory
+reads `/tmp/evnx-roundtrip`. The first version of this page ran the same steps with 0.5.0
+against `api.evnx.dev` itself.
 </Callout>
 
 ---
@@ -77,17 +77,25 @@ evnx cloud status --ping && evnx auth status
 ```
 evnx cloud
   server    https://api.evnx.dev
+  client    evnx 0.16.1
   account   you@example.com
   status    signed in
-  token     expired — renewed automatically on the next command
+  token     valid for another 15m
 
   reachable yes (server ok v0.1.0)
 
 evnx account
   server    https://api.evnx.dev
+  client    evnx 0.16.1
+  using     signed in on this machine
   email     you@example.com
   verified  yes
   2FA       off
+
+plan (free)
+  vaults      0 / 3
+  API tokens  0 / 2
+  versions    5 per vault
 ```
 
 `cloud status` alone reads local files and works offline. `--ping` is what exits non-zero
@@ -131,8 +139,8 @@ printf '%s\n' "$PW" | evnx cloud push --vault roundtrip-test/development --env .
 ```
   ✓ created roundtrip-test/development
 
-  Push a .env into it with:  evnx cloud push --vault roundtrip-test/development
-  file      .env.development (--env)
+  Next:  evnx cloud push --vault roundtrip-test/development   (or bind this folder once with  evnx cloud link --vault roundtrip-test/development  and a bare  evnx cloud push  works)
+  file      /tmp/evnx-roundtrip/.env.development (--env)
   ✓ pushed .env.development to roundtrip-test/development as version 1
 ```
 
@@ -144,7 +152,7 @@ cmp .env.development .env.pulled && echo "PASS: byte-identical"
 ```
 
 ```
-  file      .env.pulled (--env)
+  file      /tmp/evnx-roundtrip/.env.pulled (--env)
   ✓ pulled version 1 of roundtrip-test/development into .env.pulled
 PASS: byte-identical
 ```
@@ -173,7 +181,7 @@ echo "child exit code came back as: $?"
 PASS: secret not in argv
 PASS: injected into env
 PASS: unicode survived
-child exit code came back as: 42  (must be 42)
+child exit code came back as: 42
 ```
 
 The child inspects **its own** `/proc/self/cmdline` — the same thing `ps` reads. If evnx
@@ -225,8 +233,7 @@ No verdict: evnx stopped at the error above. This is not a clean result.
 exit=2
 ```
 
-(**v0.15.0+** exits `2`, "could not run", as every evnx command does for a refusal; the
-v0.5.0 run this page records exited `1`.)
+Exit `2` means "could not run", as for every evnx refusal (before v0.15.0 it was `1`).
 
 A typo in a glob that silently ran your deploy with **zero** secrets injected would be a
 success worse than any failure — the deploy would go out misconfigured and nothing would say
@@ -239,8 +246,8 @@ evnx cloud history --vault roundtrip-test/development
 ```
 
 ```
-  VERSION  KEYS     SIZE  PUSHED BY   PUSHED
-        1     6    220 B  you         2026-09-23 03:02
+  VERSION  KEYS     SIZE  PUSHED BY              PUSHED
+        1     6    220 B  you (you@example.com)  2026-12-26 16:40 UTC
 
   Restore one with:  evnx cloud pull --version 1
 ```
@@ -254,7 +261,7 @@ evnx cloud link roundtrip-test/development && cat .evnx.toml
 ```
 
 ```
-  ✓ bound this directory to roundtrip-test/development
+  ✓ bound /tmp/evnx-roundtrip and every folder below it to roundtrip-test/development
   written to /tmp/evnx-roundtrip/.evnx.toml
 
   `evnx cloud push` and `pull` now work here without --vault.
@@ -277,19 +284,19 @@ printf '%s\n' "$PW" | evnx cloud pull --yes --password-stdin
 
 ```
   config    .evnx.toml
-  using roundtrip-test/development from /tmp/evnx-roundtrip/.evnx.toml
-  file      ./.env (default)
-  ✓ pulled version 1 of roundtrip-test/development into ./.env
+  vault     roundtrip-test/development  ([cloud] vault)
+  file      /tmp/evnx-roundtrip/.env.development (matched the vault environment)
+  ✓ pulled version 1 of roundtrip-test/development into ./.env.development
 ```
 
 No `--vault` — that is the point of the binding, and the command says where it got the vault
 from rather than resolving it silently.
 
 <Callout type="info">
-**It wrote `./.env`, not `.env.development`.** `pull` prefers `.env.<environment>` when the
-vault names one **and that file already exists**; in a fresh directory it falls back to
-`.env`. The file chosen is always printed, so a first pull into a clean checkout never
-surprises you. See [evnx cloud](/guides/commands/cloud#pulling).
+**It wrote `.env.development` because that file was already there.** `pull` uses
+`.env.<environment>` only when it **already exists**; in a fresh directory it writes `.env`.
+The file chosen is always printed, so a first pull into a clean checkout never surprises
+you. See [evnx cloud](/guides/commands/cloud#pulling).
 </Callout>
 
 Then tear it down:
@@ -303,7 +310,6 @@ cd /tmp && rm -rf /tmp/evnx-roundtrip && unset PW
 ```
   config    .evnx.toml
   ✓ removed the vault binding
-  config    .evnx.toml
   ✓ deleted roundtrip-test/development
 ```
 

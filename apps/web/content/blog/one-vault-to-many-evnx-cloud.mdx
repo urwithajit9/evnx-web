@@ -24,7 +24,7 @@ fix: read more than one vault at once. As of 0.13.0, `--vault` is repeatable on
 ## The basic case
 
 ```bash
-evnx cloud run --vault acme/shared --vault acme/prod -- npm start
+evnx cloud run --vault acme-shared/production --vault acme/production -- npm start
 ```
 
 What happens:
@@ -33,37 +33,36 @@ What happens:
 2. You're asked for the master password **once**, and one unlock opens both. Every vault
    key is wrapped under the same identity, so there's no second prompt.
 3. Each vault is decrypted **on this machine** and the variables are merged **left to
-   right**: first `acme/shared`'s keys in their order, then `acme/prod`'s new ones.
+   right**: first `acme-shared/production`'s keys in their order, then `acme/production`'s new ones.
 4. `npm start` runs with the merged set in its environment. `--include` and `--exclude`
    apply to the merged result.
 
 <Callout type="info" title="Updated for evnx 0.16.1">
-The commands below use `--env`. This post first wrote `--file`, which evnx 0.15.0 renamed to `--env`; `--file` now exits 2 and names the new flag.
+The commands below use `--env`. This post first wrote `--file`, which evnx 0.15.0 renamed to `--env`; `--file` now exits 2 and names the new flag. The vaults are now written `acme-shared/production` and `acme/production`: the part after the slash is the environment, and evnx accepts only `production`, `staging`, `development` and `test` there.
 </Callout>
 
 `cloud pull` does the same and writes the merged `.env`:
 
 ```bash
-evnx cloud pull --vault acme/shared --vault acme/prod --env .env
+evnx cloud pull --vault acme-shared/production --vault acme/production --env .env
 ```
 
 ## The interesting decision: a key in both vaults
 
-Suppose `DATABASE_URL` is in both `acme/shared` (a default someone added months ago) and
-`acme/prod`. What should happen?
+Suppose `DATABASE_URL` is in both `acme-shared/production` (a default someone added months ago) and
+`acme/production`. What should happen?
 
 The common answer in other tools is "the later one wins". That's convenient, and it
 hides a real problem: you can't tell from the command line which value a process got.
 When you rotate the production database and the app still connects to the old one,
 "silently overridden by an older default" is the last thing you'll check.
 
-So evnx refuses by default. What you'll see (the message text comes from the evnx source, not a captured run):
+So evnx refuses by default. This is evnx 0.16.1 against a real server:
 
 ```text
-1 variable(s) are in more than one of the given vaults:
-  DATABASE_URL is in both acme/shared and acme/prod
-  Nothing was run or written. Pass --allow-override to let the later vault win,
-  or drop the key from one of them.
+Error: 1 variable(s) are in more than one of the given vaults:
+  DATABASE_URL is in both acme-shared/production and acme/production
+  Nothing was run or written. Pass --allow-override to let the later vault win, or drop the key from one of them.
 ```
 
 Nothing ran and nothing was written. The message names the key and both vaults. It
@@ -75,13 +74,13 @@ Sometimes it is. "Shared defaults, overridden per environment" is a real pattern
 it's the case #128 described. Say so explicitly:
 
 ```bash
-evnx cloud run --vault acme/shared --vault acme/prod --allow-override -- npm start
+evnx cloud run --vault acme-shared/production --vault acme/production --allow-override -- npm start
 ```
 
-What you'll see on stderr (again from the source):
+What you'll see on stderr:
 
 ```text
-  · DATABASE_URL is in acme/shared, acme/prod; acme/prod wins
+  · DATABASE_URL is in acme-shared/production, acme/production; acme/production wins
 ```
 
 Each override is named on stderr, so it's visible in the log of every run. `-q` hides the
@@ -108,10 +107,10 @@ A pipeline usually wants exactly one of these:
 
 ```yaml
 # strict: fail the job if the vaults ever overlap
-- run: evnx cloud run --vault acme/shared --vault acme/prod -- ./deploy.sh
+- run: evnx cloud run --vault acme-shared/production --vault acme/production -- ./deploy.sh
 
 # defaults + overrides, logged
-- run: evnx cloud run --vault acme/shared --vault acme/prod --allow-override -- ./deploy.sh
+- run: evnx cloud run --vault acme-shared/production --vault acme/production --allow-override -- ./deploy.sh
 ```
 
 The strict form is a cheap invariant check, and it's worth having even if you never

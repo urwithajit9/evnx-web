@@ -68,7 +68,7 @@ evnx auth token create ci-deploy \
   --expires-in-days 90
 ```
 
-`ci-deploy` is a **positional** argument, not `--name`. The flags are `--scope`, `--vault` and `--expires-in-days`; omitting `--expires-in-days` mints a token that never expires.
+`ci-deploy` is a **positional** argument, not `--name`. The flags are `--scope`, `--vault` and `--expires-in-days`; since evnx 0.15.0 a token expires after 90 days when you leave `--expires-in-days` out, and `--no-expiry` makes one that never does.
 
 ```bash
 evnx auth token list

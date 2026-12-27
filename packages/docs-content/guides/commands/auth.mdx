@@ -3,13 +3,13 @@ title: "evnx auth"
 section: commands
 order: 7
 publishedAt: "2026-09-16"
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-27"
 excerpt: "Create an evnx cloud account, sign in with SRP-6a, mint CI tokens, enable two-factor authentication, and manage sessions and devices — without your password ever leaving the machine."
 difficulty: intermediate
 timeToComplete: "10 minutes"
 tags: ["cloud", "auth", "srp", "totp", "security", "evnx"]
 commands: ["auth", "auth devices disavow", "auth devices list", "auth download-data", "auth key-bundle", "auth login", "auth logout", "auth register", "auth resend-verification", "auth sessions list", "auth sessions revoke", "auth sessions revoke-others", "auth status", "auth token create", "auth token list", "auth token revoke", "auth totp disable", "auth totp enable", "auth totp recovery-codes", "cloud pull", "cloud status", "scan", "scan rules", "scan rules add", "vault list"]
-evnxVersion: "0.15.0"
+evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
   - reference/concepts-security-model
@@ -81,8 +81,12 @@ Registration sends a verification email. The link in it activates the account.
 Until it is opened, vault commands are refused:
 
 ```text
-Error: your email address is not verified yet — check your inbox for the link from evnx. Vault commands stay unavailable until it is confirmed.
+Error: your email address is not verified yet — check your inbox for the link from evnx, or run `evnx auth resend-verification` for a new one. Vault commands stay unavailable until it is confirmed.
+
+No verdict: the server refused access. This is not a clean result.
 ```
+
+The exit code is `11`.
 
 **Open the link and carry on — there is no need to sign in again** (0.10.17+).
 A session started before the link was opened still says "unverified" for up to
@@ -186,6 +190,10 @@ Two limits protect an account, both per email address:
     Nothing was changed, and your vaults are untouched.
   ```
 
+  A wrong password exits `10`, and a locked account exits `14`. In 0.16.1 the closing
+  "No verdict" line of a locked account says "the server holds a newer version". That line
+  is wrong; the message above it is right.
+
   A successful sign-in clears the count. An unknown address is refused exactly
   as a wrong password is, so the server never says which of the two was wrong.
 
@@ -195,7 +203,7 @@ Two limits protect an account, both per email address:
   scripts:
 
   ```text
-  Error: Too many requests. Try again in 600 seconds.
+  Error: Too many requests. Try again in 886 seconds.
   ```
 
   Until 2026-10-23 this limit was five, so the sixth *successful* sign-in in a
@@ -207,6 +215,10 @@ Two limits protect an account, both per email address:
 
 ```bash
 evnx auth logout
+```
+
+```text
+  ✓ signed out of https://api.evnx.dev
 ```
 
 Two things happen: the server is told to revoke the session, and the local
@@ -258,7 +270,18 @@ The name is a **positional** argument. `--scope` takes `read` (the default) or `
 Error: a token needs a scope: pass --vault <VAULT> for one vault, or --all-vaults to reach every vault on the account
 ```
 
-A token that never expires, or that reaches every vault, is called out in the output. Prefer
+A token that never expires, or that reaches every vault, is called out in the output:
+
+```text
+  scope     read
+  vault     all vaults — reaches every vault on the account
+  expires   never
+
+  Warning: this token reaches every vault and never expires.
+  Revoke it with `evnx auth token revoke` when it is no longer needed.
+```
+
+Prefer
 `--vault`: a leaked all-vaults token exposes all of them. A script that created a token with no
 scope or no expiry now needs `--vault` or `--all-vaults`, and `--no-expiry` if it relied on none.
 </Callout>
@@ -271,17 +294,28 @@ shows them together. `--no-key-bundle` leaves it out.
 
 **v0.16.0** — the CI example under the token names one password variable. It said "with
 EVNX_MASTER_PASSWORD and EVNX_KEY_BUNDLE" and then piped `$EVNX_PASSWORD` (the backup
-passphrase variable) into `--password-stdin`. It now reads, for a token scoped to one vault:
+passphrase variable) into `--password-stdin`. For a token scoped to one vault, `create` prints
+(the key bundle follows it):
 
 ```text
+  ✓ created token ci-deploy
+
+  evnx_tok_…
+
+  Save it now: this is the only time it is shown. It is stored hashed, so it
+  cannot be recovered — only revoked and replaced.
+
+  scope     read
+  vault     my-api/production only
+  expires   2027-03-26
+
   Use it in CI, with EVNX_MASTER_PASSWORD and EVNX_KEY_BUNDLE (or EVNX_KEY_BUNDLE_FILE) set as CI secrets:
     export EVNX_TOKEN=evnx_tok_…
     evnx cloud pull --vault <vault id>
     (the id, not the name — a scoped token may not list vaults)
 ```
 
-`evnx cloud pull` reads `EVNX_MASTER_PASSWORD` itself. (These lines are from the evnx 0.16.0
-source; the page did not create a token against a server.)
+`evnx cloud pull` reads `EVNX_MASTER_PASSWORD` itself.
 
 **v0.15.0** — `--format pretty|json` (or `--json`) picks the output. `json` prints one document
 with `name`, `token`, `scope`, `vault`, `expires_at` and `key_bundle` and nothing else, for a
@@ -342,7 +376,7 @@ failing:
 ```text
 evnx account
   server    https://api.evnx.dev
-  client    evnx 0.14.0
+  client    evnx 0.16.1
   using     API token (from EVNX_TOKEN)
   status    API token refused
   It has been revoked, has expired, or is mistyped. Create a new one
@@ -432,14 +466,14 @@ This asks the **server**, so it answers "is this credential actually still good?
 ```text
 evnx account
   server    https://api.evnx.dev
-  client    evnx 0.14.0
+  client    evnx 0.16.1
   using     signed in on this machine
   email     you@example.com
   verified  yes
   2FA       off
 
 plan (free)
-  vaults      0 / 3
+  vaults      1 / 3
   API tokens  0 / 2
   versions    5 per vault
 ```
