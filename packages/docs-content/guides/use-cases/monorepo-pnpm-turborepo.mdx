@@ -3,13 +3,13 @@ title: "Monorepos: pnpm workspaces and Turborepo"
 section: use-cases
 order: 25
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-29"
 excerpt: "One repository, several apps, each with its own env file. How evnx finds files and config in a pnpm workspace, how to run it per package or from the root, and what Turborepo does to environment variables."
 difficulty: intermediate
 timeToComplete: "30 minutes"
 tags: ["monorepo", "pnpm", "turborepo", "nextjs", "hono", "workspaces"]
-commands: ["config show", "doctor", "init", "run", "scan", "scan hook install", "set", "validate"]
-evnxVersion: "0.16.1"
+commands: ["commands", "config show", "doctor", "init", "run", "scan", "scan hook install", "set", "validate"]
+evnxVersion: "0.17.0"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -129,19 +129,19 @@ Error: there is no terminal to show the menu on.
 … (exit 4)
 ```
 
-Write the files for each package. With a root `.evnx.toml` already in place, add
-`--here` so each package gets its own contract (see the table below):
+Write the files for each package. Each one gets its own contract, even when the root has a
+`.evnx.toml` (**v0.17.0**; an older evnx needs `--here`):
 
 ```bash
-cd apps/web && evnx init --detect --yes --here
-cd ../api   && evnx init --detect --yes --here
+cd apps/web && evnx init --detect --yes
+cd ../api   && evnx init --detect --yes
 ```
 
 You get `.env.example`, a private `.env` and `.evnx.toml` in each package. From the
 repository root you can do the same with `-C`:
 
 ```bash
-evnx init -C apps/api --detect --yes --here
+evnx init -C apps/api --detect --yes
 ```
 
 ### Where `init` records the contract
@@ -151,22 +151,22 @@ exists:
 
 | Situation | Result |
 |---|---|
-| No `.evnx.toml` anywhere above | A new one in the package |
-| A `.evnx.toml` at the repository root | The package's names are **added to the root file**, and no file is created in the package |
-| `--here` | A `.evnx.toml` in the package, even if the root has one |
-
-I saw the second case: with a root `.evnx.toml` holding only `[scan]`, running
-`init --yes` and then `add custom NODE_ENV=production PORT=3000 --yes` in a new
-`apps/worker` added `[vars]`, `[vars.NODE_ENV]` and `[vars.PORT]` to the root file
-(`✓ added 2 variable(s) to [vars] in ../../.evnx.toml`). Two
-apps that share a name would share one `[vars]` entry. If each app needs its own
-contract, use `--here`:
+| The package has no `.evnx.toml` | A new one in the package. A root file is not changed |
+| The package has one | The names are added to it |
 
 ```console
-$ cd packages/ui2 && evnx init --here --yes -q
-$ ls -A
-.env  .env.example  .evnx.toml  .gitignore  package.json
+$ evnx init --with nextjs --yes --dir apps/web
+  folder    apps/web
+
+✓ Created .env.example with 2 variables from 1 component
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 2 names from .env.example → apps/web/.evnx.toml (0 secret, 2 with a format)
+     its own project: .evnx.toml was not changed; evnx commands in this folder read this one
 ```
+
+Before **v0.17.0** the package's names went into the root file, so `evnx validate` at the root asked
+for them. `--here` prevented that. The flag is still accepted and now changes nothing.
 
 Each package then has its own `.evnx.toml`, so the root file no longer applies to it.
 If you want shared settings (a scan severity, an exclude list) in every package, you
@@ -540,7 +540,6 @@ instead. `--skip-without-env` makes `sync` pass in CI where no `.env` exists.
 | `.env` and `.env.example` are only read from the current folder | `cd`, `-C`, or `--env` and `--example` |
 | `validate`, `sync`, `diff`, `run`, `convert`, `migrate` and `scan` have no `--dir` | `cd` first, or use `pnpm exec` |
 | A root `.evnx.toml` is not merged with a package's file | Repeat shared settings in each package file |
-| `init` from a subfolder writes names into the root `.evnx.toml` if one exists | Use `init --here` |
 | `validate --env` run from the root uses the root config | `cd` into the package |
 | A variable shared by two apps needs a copy in each `.env` | Keep each package complete, or share through the platform (secret manager) |
 | Output from `pnpm exec` over many packages is not labelled | Run one package at a time to debug |

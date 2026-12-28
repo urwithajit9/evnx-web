@@ -8,8 +8,8 @@ difficulty: beginner
 timeToComplete: "4 minutes"
 tags: ["set", "get", "env", "secrets", "ci-cd", "evnx"]
 commands: ["add", "add custom", "align", "doctor", "get", "history", "remove", "set", "sync", "undo"]
-evnxVersion: "0.16.1"
-updatedAt: "2026-12-05"
+evnxVersion: "0.17.0"
+updatedAt: "2026-12-29"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -62,7 +62,8 @@ the write itself.
 ```bash
 evnx set [OPTIONS] <NAME[=VALUE]>
 evnx set [OPTIONS] <NAME> --from-file <PATH|->
-evnx set --fill [--only <GLOB>]
+evnx set <NAME> --generate=<BYTES>
+evnx set --fill [--generate] [--only <GLOB>]
 ```
 
 ```bash
@@ -72,6 +73,7 @@ printf %s "$TOKEN" | evnx set API_TOKEN   # from a pipe, nothing in shell histor
 evnx set LOG_LEVEL=info --if-missing      # only when the name is not there yet
 evnx set PORT=8080 --dry-run              # show the change, write nothing
 evnx set TLS_KEY --from-file key.pem      # a certificate or key from a file; never printed
+evnx set SESSION_SECRET --generate        # a new random secret; never printed
 evnx set --fill                           # ask for every empty or placeholder value
 evnx set --fill --dry-run                 # list the names it would ask for; no terminal needed
 ```
@@ -83,6 +85,7 @@ evnx set --fill --dry-run                 # list the names it would ask for; no 
 | `--from-file <PATH\|->` | none | **v0.16.0** — read the one value from a file, or from stdin with `-`. See [A value from a file](#a-value-from-a-file) |
 | `--base64` | off | **v0.16.0** — with `--from-file`: store the file's bytes as base64 text (binary files) |
 | `--keep-trailing-newline` | off | **v0.16.0** — with `--from-file`: keep the file's final line break |
+| `--generate[=BYTES]` | off | **v0.17.0** — make a new random value: 32 bytes as 64 hex characters, or 16 to 128 bytes. See [A random secret](#a-random-secret) |
 | `--fill` | off | **v0.16.0** — ask for every name whose value is empty or a placeholder. See [Filling in placeholders](#filling-in-placeholders) |
 | `--only <GLOB>` | all names | **v0.16.0** — with `--fill`: only names matching these globs (comma-separated or repeated) |
 | `-n`, `--dry-run` | off | Show what would change and write nothing. Needs no terminal |
@@ -175,6 +178,54 @@ MIIBczCCARmgAwIBAgIUXS0EHFTwz6fRcw6ikKVJI42VT5gwCgYIKoZIzj0EAwIw
 
 [`evnx add custom NAME --from-file`](/guides/commands/add) does the same when you add a
 variable.
+
+---
+
+## A random secret
+
+**v0.17.0.** `--generate` makes the value for a secret your own project issues: a session
+secret, a JWT signing key, a webhook secret between two of your services. It replaces
+`openssl rand -hex 32` and a paste. The value is never printed:
+
+```text
+$ evnx set SESSION_SECRET --generate
+✓ ./.env: SESSION_SECRET  changed (generated, 64 hex characters (32 bytes))
+  backup ./.env.bak   undo: evnx undo .env
+  to read it: evnx get SESSION_SECRET --reveal
+```
+
+An empty or placeholder value is replaced without a question. A real one asks first, because
+sessions or tokens signed with it stop working. `--generate=16` to `--generate=128` sets the
+number of bytes.
+
+**A name someone else issues is refused** (exit `2`): a random `STRIPE_KEY` would look filled in
+and fail at the first request.
+
+```text
+$ evnx set STRIPE_KEY --generate
+Error: STRIPE_KEY looks like a value someone else issues, so a random one would be a fake credential.
+  If your project makes this value itself, say so in .evnx.toml:
+
+    [vars.STRIPE_KEY]
+    generate = "hex"
+```
+
+`generate` in the [contract](/guides/commands/spec#the-contract) says that your project makes the
+value. `"hex"` is 32 bytes; `"hex:48"` is 48. [`validate --fix`](/guides/commands/validate#fixing-with---fix)
+follows it too.
+
+**Every one at once.** `--fill --generate` makes each value it may, asks nothing, and lists what is
+left for you. It needs no terminal, so it works in a setup script:
+
+```text
+$ evnx set --fill --generate
+✓ ./.env: generated JWT_SECRET (values hidden)
+  backup ./.env.bak   undo: evnx undo .env
+  yours to fill in: STRIPE_KEY   (evnx set --fill)
+  1 still empty: STRIPE_KEY
+```
+
+In a plain `evnx set --fill`, answering `g` generates that one value.
 
 ---
 
@@ -300,6 +351,10 @@ Add --yes (-y) to go ahead without being asked:
 No verdict: a question needed an answer and there is no terminal to ask on. This is not a clean result.
 ```
 
+**v0.17.0**: the line above the question says `would change`, and the command to copy keeps
+`--env`, `--env-name` and `--dir`. Before, it left them out, so run as printed it changed the
+default file.
+
 A script that replaces values passes `--yes`. Adding a name that is not there does not ask.
 
 ---
@@ -307,11 +362,12 @@ A script that replaces values passes `--yes`. Adding a name that is not there do
 ## JSON
 
 `--json` (or `--format json`) prints one document with the usual `run` header, then the
-name and what happened. A value is never in it:
+name and what happened. A value is never in it. A generated one adds `"generated": true` and its
+`length`:
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.17.0", "schema_version": 1, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "dry_run": false,
   "file": "./.env",
   "name": "PORT",

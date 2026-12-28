@@ -42,6 +42,7 @@ export const road: SectionHeading & { stages: RoadStage[]; banner: string } = {
         { label: "evnx add", guide: "add", line: "Add settings for a service" },
         { label: "evnx set", guide: "set", line: "Change one setting in place" },
         { label: "evnx get", guide: "get", line: "Read one value, no sourcing" },
+        { label: "evnx rename", guide: "rename", line: "Rename a setting, keep its value" },
         { label: "evnx remove", guide: "remove", line: "Drop a setting everywhere" },
         { label: "evnx spec", guide: "spec", line: "Write down the rules" },
         { label: "evnx template", guide: "template", line: "Fill config files" },

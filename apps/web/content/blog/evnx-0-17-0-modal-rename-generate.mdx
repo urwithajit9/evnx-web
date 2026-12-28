@@ -1,0 +1,127 @@
+---
+title: "evnx 0.17.0: Modal Secrets, Rename, and Secrets You Never See"
+publishedAt: "2026-12-29"
+excerpt: "evnx 0.17.0 sends chosen variables to a Modal Secret, renames a variable everywhere it is used, and makes random secrets without printing them. Some defaults changed too: here is what to check before you update CI."
+author: "ajit"
+category: "release"
+tags: ["release", "cli", "modal", "init", "sync", "validate", "evnx"]
+featured: false
+draft: false
+relatedSlugs:
+  - "modal-secrets-from-a-validated-env"
+  - "evnx-0-16-1-fixes-from-a-review"
+  - "change-one-variable-evnx-set-and-get"
+---
+
+evnx 0.17.0 has three new things you will use, and several defaults that behave better:
+
+- **Modal.** Send the variables your app needs, and only those, from `.env` to a Modal Secret.
+- **Rename.** Change a variable's name in every env file, the template and the contract at once.
+- **Generate.** Make a random secret and store it, without it ever being on your screen.
+
+<Callout type="warning" title="Some defaults changed">
+`sync` now copies safe values into the template, `init` writes a contract in each folder, and `validate`
+fails on a sample password in a URL. [Upgrading to 0.17.0](/guides/reference/upgrading-to-0-17-0) lists
+each change with what to do. There was no 0.16.2.
+</Callout>
+
+## Secrets for Modal, in one command
+
+Last week I wrote about [keeping a Modal app's secrets in a checked `.env`](/blog/modal-secrets-from-a-validated-env).
+It needed a small shell script. Now `.evnx.toml` says what the Secret holds:
+
+```toml
+[targets.modal]
+secret  = "shop-api"
+include = ["HF_TOKEN", "LLM_KEY"]
+```
+
+```text
+$ evnx migrate --to modal
+✓ Loaded 3 secrets from .env
+· After filtering: 2 of 3 secrets remain.
+
+· Modal migration
+  ✓ shop-api: HF_TOKEN, LLM_KEY
+```
+
+evnx checks the values first, then runs your own `modal` command. The values go in a private temporary
+file, never on a command line.
+
+The harder part comes later: you change a key and forget to send it. `evnx platform status --modal`
+answers that, and exits `1` so a deploy script can stop:
+
+```text
+✗ shop-api: .env changed since 2026-12-28
+    changed: LLM_KEY
+  →  evnx migrate --to modal --modal-secret shop-api --overwrite
+```
+
+`evnx doctor --modal` reads the app file for nine mistakes, most of which I made myself. The full guide is
+[Send secrets to Modal](/guides/integrations/modal).
+
+## Rename a variable everywhere
+
+A name usually lives in `.env`, `.env.staging`, the template, the contract and your code. Miss one and the
+app starts without it.
+
+```bash
+evnx rename DB_URL DATABASE_URL --all --code --dry-run
+```
+
+`--all` covers every env file, the template and `.evnx.toml`. A `${DB_URL}` inside another value follows.
+`--code` lists the source lines that still use the old name; evnx does not edit your code. See
+[evnx rename](/guides/commands/rename).
+
+## A random secret you never see
+
+```text
+$ evnx set SESSION_SECRET --generate
+✓ ./.env: SESSION_SECRET  changed (generated, 64 hex characters (32 bytes))
+  backup ./.env.bak   undo: evnx undo .env
+  to read it: evnx get SESSION_SECRET --reveal
+```
+
+This is for secrets your own project makes. Ask for a random `STRIPE_KEY` and evnx refuses, because Stripe
+issues that one and a random value would only look right. `evnx set --fill --generate` does every secret it
+can and lists the ones left for you.
+
+## A better first run
+
+`evnx init` had 39 scenarios checked by hand. The ones you will notice:
+
+- `--list-blueprints` shows every named stack and what is in it.
+- Deploy tokens (Vercel, Railway, Fly) are comments in the template, not lines in your `.env`.
+- A folder in a monorepo gets its own contract, and the root's stays as it was.
+- A project that has only `.env.development` gets a template made from its names, never its values.
+
+[What `evnx init` brings to your project](/guides/use-cases/what-evnx-init-brings) walks through all of it.
+
+## A template your team can use
+
+`evnx sync` used to turn `JWT_EXPIRY_MINUTES=15` into `0`, so a teammate had to ask. Whole numbers,
+`true`/`false`, and values you mark `secret = false` are now copied, and the run names each one.
+
+If you keep a secret that is only digits, such as a door code, mark it before you sync:
+
+```bash
+evnx spec set GATE_CODE secret=true --create
+```
+
+That command is new as well: `spec set` changes one field in `.evnx.toml` and keeps your comments.
+
+## Fixes worth knowing
+
+- `evnx add` now protects a `.env` that was already there and that git would have committed.
+- `evnx cloud unlink` forgets the file the old vault was bound to. A later `push` could send that file to
+  the wrong vault.
+- With no terminal, the command `set` and `cloud push` print to copy keeps your `--env`.
+- `validate` and `scan` leave browser keys alone (Supabase publishable, Stripe `pk_…`, Sentry DSNs) and still
+  catch their secret twins.
+
+The full list is in the [changelog](/changelog).
+
+## Updating
+
+`evnx update` prints the command for the way you installed it. In CI, move the pin to `EVNX_VERSION=0.17.0`,
+and in `.pre-commit-config.yaml` to `rev: v0.17.0`.

@@ -72,7 +72,7 @@ $ evnx validate
 
   ✗  SECRET_KEY looks like a placeholder
      ./.env
-     →  Run: openssl rand -hex 32
+     →  Run: evnx set SECRET_KEY --generate
      ·  fixable with --fix
 
   ✗  API_KEY looks like a placeholder
@@ -195,7 +195,7 @@ $ evnx init --yes
   evnx init  Set up environment variables for your project
 
 · .env.example is the project's template: kept as it is
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Created .env from .env.example
   ✓ 7 names from .env.example → .evnx.toml (3 secret, 3 with a format)
 …

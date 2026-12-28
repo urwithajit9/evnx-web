@@ -1,0 +1,236 @@
+---
+title: "Send secrets to Modal"
+section: integrations
+order: 6
+publishedAt: "2026-12-29"
+updatedAt: "2026-12-29"
+excerpt: "Keep a Modal app's secrets in a checked .env and send only the ones it needs to a Modal Secret, with evnx migrate --to modal. Then see when the two differ, and check the app file for the usual mistakes."
+difficulty: intermediate
+timeToComplete: "10 minutes"
+tags: ["modal", "python", "secrets", "deploy", "evnx"]
+commands: ["doctor", "init", "migrate", "set", "validate"]
+evnxVersion: "0.17.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+[Modal](https://modal.com) runs your Python functions in the cloud. Their secrets live in a **Modal
+Secret**, a named set of variables your functions ask for. This guide keeps those values in your local
+`.env`, checks them, and sends only the ones the app needs. It needs evnx **0.17.0** or later.
+
+<Callout type="info" title="How evnx reaches Modal">
+evnx runs your own `modal` command, signed in as you. It never sees your Modal password or stores your
+token. `evnx migrate --to modal --print-only` prints the script instead, if you want to read it first.
+The script holds the values, so treat it like the `.env`.
+</Callout>
+
+---
+
+## Before you start
+
+```bash
+pipx install modal   # or: pip install modal
+modal setup          # signs you in, and writes ~/.modal.toml
+```
+
+Starting a new project? `evnx init --blueprint ai_inference_modal` writes the env files for a FastAPI
+and Hugging Face app on Modal. In an existing folder, `evnx init --detect` recognises a `modal.App(`
+in a Python file.
+
+---
+
+## 1. Say what the Secret holds
+
+Add a section to `.evnx.toml`:
+
+```toml
+[vars.HF_TOKEN]
+secret = true
+
+[vars.LLM_KEY]
+secret   = true
+generate = "hex"          # this project makes the value itself
+
+[vars.PORT]
+required = false
+
+[targets.modal]
+secret   = "shop-api"               # the Modal Secret's name
+include  = ["HF_TOKEN", "LLM_KEY"]  # what it holds; globs work too
+app_file = "app.py"
+```
+
+`include` is the point of this step. `PORT` stays on your machine, because the Modal app does not need
+it. If you leave `include` out, every variable is sent.
+
+## 2. Fill the values
+
+```bash
+evnx set LLM_KEY --generate     # a new random key, never printed
+evnx set HF_TOKEN               # typed with no echo
+```
+
+## 3. Preview, then send
+
+```text
+$ evnx migrate --to modal --dry-run
+✓ Loaded 3 secrets from .env
+· After filtering: 2 of 3 secrets remain.
+
+· Modal migration
+
+  Secret      : shop-api
+  Environment : Modal's active one
+  Variables   : HF_TOKEN, LLM_KEY
+
+Summary:
+  ·  2 secrets previewed
+     dry run — nothing was uploaded and nothing was written
+```
+
+```text
+$ evnx migrate --to modal
+· Modal migration
+  ✓ shop-api: HF_TOKEN, LLM_KEY
+
+Summary:
+  ✓  2 uploaded
+
+Next steps:
+  1. Deploy, so new containers read it: `modal deploy <your app file>`. Running ones keep the old values.
+```
+
+evnx checks the variables first. A placeholder or a missing value stops the run with exit `1`, and
+nothing is sent:
+
+```text
+  ✗ LLM_KEY looks like a placeholder
+
+Nothing was sent. Fix these in the .env (`evnx validate` says how), or pass --no-validate.
+```
+
+The values travel in a private temporary file, never on a command line, where other users of the
+machine and your shell history could see them.
+
+## 4. Use it in the app
+
+Print the names as a Python list and paste them into `from_name`:
+
+```text
+$ evnx spec export --modal-required-keys
+["HF_TOKEN", "LLM_KEY"]
+```
+
+```python
+import modal
+
+app = modal.App("shop-api")
+secret = modal.Secret.from_name("shop-api", required_keys=["HF_TOKEN", "LLM_KEY"])
+
+
+@app.function(secrets=[secret])
+def answer():
+    import os
+
+    return bool(os.environ["LLM_KEY"])
+```
+
+With `required_keys`, Modal stops the app at once when a name is missing. Without it you find out at
+the first request.
+
+---
+
+## Changing a value later
+
+`evnx set` tells you when a variable it changed is one that Modal has a copy of:
+
+```text
+$ evnx set LLM_KEY --generate --yes
+  …
+  LLM_KEY is sent to Modal (shop-api): evnx migrate --to modal --overwrite
+```
+
+And you can ask at any time:
+
+```text
+$ evnx platform status --modal
+✗ shop-api: .env changed since 2026-12-28
+    changed: LLM_KEY
+  →  evnx migrate --to modal --modal-secret shop-api --overwrite
+```
+
+It exits `1` when they differ, so a deploy script can stop on it. Send the new value, then deploy
+again:
+
+```bash
+evnx migrate --to modal --overwrite
+modal deploy app.py
+```
+
+<Callout type="warning" title="Modal replaces the whole Secret">
+`--overwrite` does not merge. A name that is in the Secret today and not in this run is gone
+afterwards. Without the flag, evnx stops with exit `4` when the Secret exists and says so.
+</Callout>
+
+<Callout type="info" title="What status cannot see">
+Modal never gives a value back. evnx compares your file with its own record of the last push from
+**this machine** (`.evnx/targets.json`: names and keyed digests, never a value). A push from a
+colleague's machine, or a change in Modal's dashboard, is not seen.
+</Callout>
+
+---
+
+## Check the app file
+
+`evnx doctor --modal` reads your Modal app and looks for nine common mistakes: settings read at import,
+which are missing in the container; a whole `.env` sent with `Secret.from_dotenv`; a key on a
+subprocess's command line, where servers such as vLLM log it; a missing `required_keys`; and more. The
+list is in [evnx doctor](/guides/commands/doctor#--modal).
+
+```bash
+evnx doctor --modal          # contacts nothing
+evnx doctor --modal --fix    # adds required_keys, and changes nothing else
+```
+
+---
+
+## More than one Secret
+
+Give each its own block:
+
+```toml
+[targets.modal]
+secret  = "shop-api"
+include = ["LLM_KEY", "API_TOKEN"]
+
+[[targets.modal.extra]]
+secret  = "shop-hf"
+include = ["HF_TOKEN"]
+```
+
+`evnx migrate --to modal` sends both. `--modal-secret shop-hf` sends one. The keys are listed in the
+[configuration file](/guides/reference/configuration-file#targetsmodal) reference.
+
+## In CI
+
+The `modal` command reads `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`. Store those two in your CI
+provider's secret store, not in `.env`: the app does not read them.
+
+## Exit codes
+
+| Code | Meaning for `migrate --to modal` |
+|---|---|
+| `0` | The Secret was created or replaced, or it was a dry run |
+| `1` | The variables did not pass the check. Nothing was sent |
+| `2` | Could not run: no `secret` named, an `include` that matches no variable, or the `modal` command is not installed |
+| `4` | The Secret is already in Modal, and you gave neither `--overwrite` nor `--skip-existing` |
+| `10` | Not signed in to Modal: run `modal setup` |
+
+---
+
+## See also
+
+- [evnx migrate](/guides/commands/migrate#modal): every flag
+- [evnx platform](/guides/commands/platform#modal-status): `status --modal`
+- [evnx set](/guides/commands/set#a-random-secret): `--generate`

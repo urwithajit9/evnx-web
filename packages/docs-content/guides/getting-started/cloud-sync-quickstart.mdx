@@ -84,11 +84,8 @@ evnx vault create my-api --environment production
 ```text
   ✓ created my-api/production
 
-  Next:  evnx cloud push --vault my-api/production   (or bind this folder once with  evnx cloud link --vault my-api/production  and a bare  evnx cloud push  works)
+  Next:  evnx cloud push --vault my-api/production   (or bind this folder once with  evnx cloud link my-api/production  and a bare  evnx cloud push  works)
 ```
-
-The `cloud link` in that line is written with `--vault`, which 0.16.1 does not accept. Give
-the vault as a plain argument, as in step 5.
 
 A fresh 256-bit key is generated on this machine and wrapped under your master key before it goes anywhere. The server stores only the wrapped form.
 

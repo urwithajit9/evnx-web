@@ -39,6 +39,7 @@ evnx rm <NAME>... [OPTIONS]
 | Flag | Description |
 |------|-------------|
 | `-C`, `--dir <DIR>` | **v0.15.0** — project folder (default `.`). Was `-p`/`--path` |
+| `--env <FILE>` | **v0.17.0** — remove from this env file instead of `.env` |
 | `--env-name <NAME>` | Remove from `.env.<NAME>` instead of `.env`. Defaults to `[defaults] env_name` |
 | `--template` | Also remove from the template (`.env.example`, or `[defaults] example`) |
 | `--contract` | Also remove the `[vars.NAME]` declaration from `.evnx.toml` |
@@ -151,9 +152,12 @@ $ evnx remove OLD_TOKEN --yes
   to remove it there too, run:
     evnx remove OLD_TOKEN --template
     evnx remove OLD_TOKEN --contract
-· The value still exists in ./.env.bak, in git history and in older vault versions. Rotate it at the provider if it was ever real.
+· The value still exists in ./.env.bak. Rotate it at the provider if it was ever real.
   undo: evnx undo .env   delete the copy: evnx undo --clear .env
 ```
+
+**v0.17.0**: that line names only the places that apply: git history when a commit holds the
+file, vault versions when a vault is linked. Before, it always named both.
 
 <Callout type="warning">
 **Removing is not rotating.** The value stays in git history, in older vault

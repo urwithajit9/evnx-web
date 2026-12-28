@@ -3,13 +3,13 @@ section: "commands"
 order: 1
 title: "evnx init"
 publishedAt: "2026-03-05"
-updatedAt: "2026-12-05"
+updatedAt: "2026-12-29"
 excerpt: "Reference documentation for the evnx init command: modes, options, and project setup."
 difficulty: "beginner"
 timeToComplete: "3 minutes"
 tags: ["init", "reference", "cli", "setup"]
 commands: ["add", "add blueprint", "add service", "align", "doctor", "init", "set", "spec init", "sync", "validate"]
-evnxVersion: "0.16.1"
+evnxVersion: "0.17.0"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -17,7 +17,7 @@ draft: false
 
 Initialize `.env.example` and `.env` files using Blank, Blueprint, or Architect modes with schema-driven variable generation.
 
-Run with no flags in a terminal, `init` shows a menu with **Blank** pre-selected (it was Blueprint before 0.10.1). Yes/no questions take their answer on Enter (since 0.10.1): type `y` or `n` and press Enter, or just Enter for the default. Esc or `q` cancels without writing anything (exit 0): at once in a list, and followed by Enter at a yes/no question. If the output is piped into a command that stops reading early (`| head`), init exits 141, quietly, like other command-line tools. `.evnx.toml` is written before anything is printed (**v0.11.0+**; in 0.10.18 it could be missing after `| head`). Without a terminal (CI, a pipe, an AI agent) the menu cannot be shown, so `init` stops with exit 4 and lists the flags to use instead; `--with` and `--blueprint` without `--yes` likewise stop with exit 4 and say to add `--yes`. With **`CI` set** (any value except `0` and `false`, **v0.10.16+**), init does not ask even at a terminal:
+Run with no flags in a terminal, `init` shows a menu with **Blank** pre-selected (it was Blueprint before 0.10.1). Yes/no questions take their answer on Enter (since 0.10.1): type `y` or `n` and press Enter, or just Enter for the default. Esc or `q` cancels without writing anything (exit 0): at once in a list, and followed by Enter at a yes/no question. If the output is piped into a command that stops reading early (`| head`), init exits 141, quietly, like other command-line tools. `.evnx.toml` is written before anything is printed (**v0.11.0+**; in 0.10.18 it could be missing after `| head`). Without a terminal (CI, a pipe, an AI agent) the menu cannot be shown, so `init` stops with exit 4 and lists the flags to use instead; `--with` and `--blueprint` without `--yes` likewise stop with exit 4 and say to add `--yes`. With **`CI` set** (any value except `0`, `false`, `no` and `off`), init does not ask even at a terminal:
 
 ```text
 Error: CI is set, so init does not ask.
@@ -46,10 +46,11 @@ evnx init [OPTIONS]
 | `--detect` | `bool` | `false` | **v0.5.0+** — accept what the project declares, without asking |
 | `--from-source` | `bool` | `false` | **v0.5.0+** — build the template from the variables the code reads |
 | `--list-components` | `bool` | `false` | **v0.5.0+** — print every name `--with` accepts, and exit |
-| `--blueprint <ID>` | `string` | — | generate from a named stack, e.g. `t3_modern` |
+| `--blueprint <ID>` | `string` | — | generate from a named stack, e.g. `t3_modern`. **v0.17.0**: any case, and display names (`"T3 Turbo"`), work too |
+| `--list-blueprints` | `bool` | `false` | **v0.17.0** — print every blueprint id, its name and its `--with` list, and exit. With `--json`, as data |
 | `--force` | `bool` | `false` | replace an existing `.env.example`. `.env` is never overwritten. Not valid with `--from-source`, which only appends (exit 2 since 0.10.1) |
-| `-C`, `--dir <DIR>` | `string` | `.` | **v0.15.0** — output directory for generated files. Was `-p`/`--path`, which now exits 2 |
-| `--here` | `bool` | `false` | **v0.15.0** — make a folder inside a repository a project of its own: write `.evnx.toml` here even when the repository's root has one, and take no `[defaults]` from it |
+| `-C`, `--dir <DIR>` | `string` | `.` | **v0.15.0** — folder to set up. It must exist (**v0.17.0**; it was created before). Was `-p`/`--path`, which now exits 2 |
+| `--here` | `bool` | `false` | **v0.17.0**: accepted, changes nothing. A folder without its own `.evnx.toml` now always gets one. In 0.15 and 0.16 it was needed for that |
 | `--no-contract` | `bool` | `false` | **v0.15.0** — write no `[vars]` contract, only the env files and `.gitignore`. `evnx spec init` writes one later |
 | `--env-name <NAME>` | `string` | `[defaults] env_name` | **v0.11.0+** — write `.env.<NAME>` instead of `.env` (`--env-name staging` → `.env.staging`). The template and `.gitignore` are the project's, as without it |
 | `--yes`, `-y` | `bool` | `false` | skip prompts. With no template, writes blank files; with one, keeps it and creates `.env` from it |
@@ -100,14 +101,15 @@ evnx init --with django,kafka,clerk        # no blueprint offers this
 evnx init --with postgresql --with redis   # repeatable, same as a comma list
 ```
 
-There are **56 components** — frameworks, services and infrastructure. See them all:
+There are **59 components** — frameworks, services and infrastructure. See them all:
 
 ```bash
 evnx init --list-components
 ```
 
 Common short names are accepted as aliases (since 0.10.1) and write exactly what the
-full id writes: `postgres` and `pg` (postgresql), `mysql` and `mariadb`, `mongo`,
+full id writes: `postgres` and `pg` (postgresql), `resend`, `openai`, `s3`,
+`spring`, `gitlab` and `authjs` (**v0.17.0**), `mysql` and `mariadb`, `mongo`,
 `express` and `fastify`, `fastapi` and `flask`, `axum` and `actix`, `gin` and `echo`,
 `next` (nextjs), `k8s` (kubernetes). `--list-components` shows each alias beside its
 component. The same names work with the add and spec commands.
@@ -143,6 +145,33 @@ A blueprint **is** a component list. `t3_modern` is
 `nextjs, postgresql, clerk, aws_s3, stripe, github_actions, vercel`, and both
 routes produce byte-identical files — a test asserts it for every blueprint.
 </Callout>
+
+---
+
+### Blueprints: `--list-blueprints`
+
+**v0.17.0.** `evnx init --list-blueprints` shows all eleven stacks with the `--with` list each one
+stands for:
+
+```text
+$ evnx init --list-blueprints
+
+  BLUEPRINTS
+    ai_inference_modal     AI Inference on Modal (FastAPI + Hugging Face)
+                           --with fastapi_flask,huggingface,modal,github_actions
+  …
+    t3_modern              T3 Turbo (Next.js + Clerk + Prisma)
+                           --with nextjs,postgresql,clerk,aws_s3,stripe,github_actions,vercel
+
+  →  evnx init --blueprint t3_modern
+```
+
+### Deploy tokens stay out of `.env`
+
+**v0.17.0.** Your app does not read a Vercel, Railway, Fly or Modal token; the CI job that deploys it
+does. `init` lists those names as comments in the template, under `# ── Set in CI, not here ──`, and
+puts them in neither `.env` nor the contract. Names the platform or the CI runner sets itself
+(`GITHUB_TOKEN`, `NEXT_PUBLIC_VERCEL_ENV`) are not written at all.
 
 ---
 
@@ -237,6 +266,9 @@ Wrong here means *missing*, not *incorrect* — an unrecognised dependency propo
 nothing and you reach for `--with`.
 </Callout>
 
+When nothing is detected, `--detect` writes nothing and says how to name components (**v0.17.0**, exit
+`0`).
+
 In CI there is nobody to confirm with, so `init` says what to do instead of failing
 obscurely:
 
@@ -282,6 +314,10 @@ It recognises direct reads in any source file: `process.env.X`, `env::var("X")`,
 It also reads quoted names in config files (`config.*`, `settings.*`, `env.*` …).
 A name ending in `_` is never proposed (**v0.16.1**): `process.env.MYAPP_` or an
 `env_prefix="MYAPP_"` is a prefix, not a variable.
+**v0.17.0**: a computed read (`process.env[key]`) is listed with its file and line, so you can add the
+name yourself. Each new name keeps a `read at file:line` note, a prefixed name such as
+`APP_DATABASE_URL` gets the format and secret flag of `DATABASE_URL`, and a name the template lists as
+`# NAME=` (an optional setting) is not proposed.
 `.vue`, `.svelte` and `.astro` files are scanned for direct reads only, so a label in
 the markup is never mistaken for a variable. Directory symlinks are not followed, and
 the scan stops at 5,000 files with a warning (then nothing is called unused).
@@ -339,7 +375,7 @@ $ evnx init --from-source --yes
   0 already in .env.example  ·  6 new
 ✓ Added 6 variables from the source
 ✓ Created .env from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
   ✓ 6 names from .env.example → .evnx.toml (1 secret, 0 with a format)
 ```
 
@@ -367,7 +403,7 @@ next steps name that file:
 ```console
 $ evnx init --env-name staging --yes
 · .env.example is the project's template: kept as it is
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Created .env.staging from .env.example
   ✓ 1 name from .env.example → .evnx.toml (1 secret, 0 with a format)
 
@@ -384,19 +420,21 @@ folder). It used to read "Edit .env and replace placeholder values".
 `[defaults] env_name` in `.evnx.toml` steers `init` the same way, as it already steered
 `validate`, `sync` and `diff`.
 
-When the folder has named env files and no template, `--env-name` adopts one as the
-default and changes no env file:
+**v0.17.0**: `--env-name staging` also records `[defaults] env_name = "staging"` when nothing else sets a
+default, so the next `evnx validate` reads `.env.staging` with no flag.
+
+When the folder has a `.env.development` and no `.env` or template, `init` adopts it. It records which
+file the project uses, makes a template from its names, and changes no env file:
 
 ```console
-$ evnx init --yes --env-name development
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
-✓ adopted .env.development: .evnx.toml sets [defaults] env_name = "development"
-! .env.development has no template yet, so no [vars] were recorded. Create one from it:  evnx sync
+$ evnx init --yes
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+✓ Adopted .env.development: .evnx.toml sets [defaults] env_name = "development"
+✓ Created .env.example from the names in .env.development (placeholders, no values); no env file was changed
+  ✓ 2 names from .env.example → .evnx.toml (2 secret, 1 with a format)
 ```
 
-**v0.16.0**: the hint names `evnx sync`, which writes `.env.example` from
-`.env.development`. It used to name `evnx sync --direction reverse`, which fills an env
-file from a template and so exited `2` here.
+Before **v0.17.0** it wrote no template and left that to `evnx sync`.
 
 In a monorepo, `init` at the root says when a subfolder already has a `.env`, because
 commands run at the root read the root's file, not that one:
@@ -404,6 +442,10 @@ commands run at the root read the root's file, not that one:
 ```text
 ! services/api/.env also exists: commands run here read .env, not that one — to set up that folder instead: evnx init --dir services/api
 ```
+
+**v0.17.0** — each folder is a project of its own. `evnx init --dir apps/web` writes
+`apps/web/.evnx.toml` and leaves the root's contract alone. Before, the names went into the root's
+file, so `evnx validate` at the root asked for them.
 
 `.evnx.toml` is written before anything is printed, so `evnx init --yes | head -1`
 still leaves a complete project (**v0.11.0+**).
@@ -415,6 +457,7 @@ still leaves a complete project (**v0.11.0+**).
 | `0` | files generated, or nothing to do: you answered `n` or pressed Esc at a prompt, `--yes` kept an existing template (and created `.env` from it), the project was already set up, or `--from-source` found nothing new |
 | `2` | stopped: `--with` or `--blueprint` over an existing template without `--force` (the message names `evnx add blueprint` / `evnx add service` instead), an unknown component or blueprint, conflicting flags, a malformed `.evnx.toml` in the target, or a write error (e.g. `--dir` points at an unwritable directory) |
 | `4` | a question needed an answer and there was nobody to ask: no terminal, or `CI` set, with nothing named (the menu, detected components to confirm, `--with` or `--blueprint` without `--yes`) |
+| `130` | **v0.17.0** — you pressed Ctrl+C. It prints "Aborted. Nothing was written." |
 | `141` | output closed early (broken pipe) |
 
 <Callout type="info">
@@ -461,7 +504,7 @@ evnx init --from-source
 |------|---------|-------------------|
 | `.env.example` | Team template with placeholders + docs | The project's template is `[defaults] example` from `.evnx.toml` if set, else whichever of `.env.example`, `.env.sample` or `.env.template` exists. `--yes` alone **keeps** it. `--with` / `--blueprint` over it is **refused** (`--force` replaces it). Interactively you are asked; if you keep yours, init offers to create `.env` from it |
 | `.env` | Local secrets (gitignored), mode `0600` | Created from the template if missing, with the template's comment lines (**v0.16.1**; an older `init` wrote `# (required - must be set)` lines of its own), so a new project passes `evnx align --check`. With a stack, names it lacks are appended (`✓ Added 5 variables to .env; the values already there are kept`). **Never** overwritten, even with `--force` |
-| `.gitignore` | Appends `.env*` with the template family exempted | Appends if missing |
+| `.gitignore` | Appends `.env`, `.env~` and `.env.*` with the template family exempted | Appends if missing |
 | `.evnx.toml` | The variable contract, **v0.10.16+** | Created on every run (unless `--no-contract`): the variables init set up go into `[vars]` (`✓ 4 names from .env.example → .evnx.toml (1 secret, 3 with a format)`), or an empty `[vars]` for blank files, so that `evnx add` records into it. **v0.16.1**: each table lists the fields it does not set as commented [suggestions](/guides/commands/spec#field-suggestions) (off with `[spec] hints = false`). Commit it with `.env.example` |
 
 The exact block written:
@@ -469,11 +512,16 @@ The exact block written:
 ```gitignore
 # ── evnx generated ─────────────────────────────────────────
 # Written by evnx. These files may contain secrets — do not commit.
-.env*
+.env
+.env~
+.env.*
 !.env*.example
 !.env*.sample
 !.env*.template
 ```
+
+**v0.17.0**: three lines instead of `.env*`, so `.envrc` (direnv) stays visible to git. An older
+`.env*` block still counts, and is not rewritten.
 
 The negations use `.env*.example`, so a per-environment template such as
 `.env.staging.example` stays committable too.
@@ -485,11 +533,11 @@ assumption is backwards: `.env.production`, `.env.staging` and `.env.test` were 
 committable, and `evnx doctor` reported the setup as healthy.
 
 The order matters. A negation placed *before* the pattern it carves out of does nothing in
-gitignore, so `!.env*.example` has to follow `.env*`.
+gitignore, so `!.env*.example` has to follow `.env.*`.
 
-The reverse also holds: a line *after* `.env*` that re-includes `.env` (such as `!.env`)
+The reverse also holds: a line *after* them that re-includes `.env` (such as `!.env`)
 undoes the protection. Since 0.10.1 `init` checks what git would actually ignore and warns
-`.env is still not ignored` when that happens. It never edits your `.gitignore` lines.
+`.env is still not ignored` when that happens, and names the line (**v0.17.0**). It never edits your `.gitignore` lines.
 </Callout>
 
 ---
@@ -499,10 +547,10 @@ undoes the protection. Since 0.10.1 `init` checks what git would actually ignore
 | Variable | Values | Default | Description |
 |----------|--------|---------|-------------|
 | `NO_COLOR` | any value | unset | Disable coloured output ([no-color.org](https://no-color.org/)) |
-| `CI` | any value except `0` / `false` | unset | **v0.10.16+** — never ask; stop with exit 4 unless a mode is named |
+| `CI` | any value except `0`, `false`, `no`, `off` | unset | **v0.10.16+** — never ask; stop with exit 4 unless a mode is named |
 
 <Callout type="warning">
-**`CI` is read since v0.10.16.** With `CI` set (any value except `0` and `false`),
+**`CI` is read since v0.10.16.** With `CI` set (any value except `0`, `false` and, since **v0.17.0**, `no` and `off`),
 `init` does not ask even at a terminal, and stops with exit 4 unless you name what you
 want (`--yes`, `--blueprint`, `--with`). Before 0.10.16 this page said evnx never read
 `CI`, which was true then.
@@ -519,5 +567,6 @@ explicit.
 - [Init Basics](/guides/getting-started/init-basic) — step-by-step setup
 - [Init Configuration](/guides/reference/init-configuration) — blueprints and the component schema
 - [Environment files](/guides/reference/environments) — `.env.production` and friends
+- [What `evnx init` brings to your project](/guides/use-cases/what-evnx-init-brings) — every way to start, with what each file holds
 - [evnx add](/guides/commands/add) — adding components to a project that already exists
 - [Team Collaboration](/guides/use-cases/team-collaboration) — Share `.env.example` safely

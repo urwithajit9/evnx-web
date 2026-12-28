@@ -70,7 +70,7 @@ to pick from. `evnx add --list` prints every id.
 | Code | Meaning |
 |------|---------|
 | `0` | variables added, or nothing to do: they were already there, or it was a `--dry-run` |
-| `2` | stopped: an unknown id or language, a bad argument, an `add import` that refused a name (nothing written), or a write error (for example a read-only `.env`, or `--dir` pointing at a folder that does not exist) |
+| `2` | stopped: an unknown, empty or blank id (**v0.17.0**: `evnx add service ""` exited `0`), an unknown language, a bad argument, an `add import` that refused a name (nothing written), or a write error (for example a read-only `.env`, or `--dir` pointing at a folder that does not exist) |
 | `4` | **v0.13.0+** — you answered `n` to the final question (or pressed Esc there), or there was no terminal to ask on and no `--yes`: nothing was written |
 | `141` | output closed early (broken pipe) |
 
@@ -346,11 +346,11 @@ and `.env.example` when there is none.
 | the template (`.env.example`) | The names it lacks are appended, under the same section headings `init` writes, with a `# Added by evnx add on <date>` line |
 | `.env` | The names it lacks are appended with their placeholders. A name it already has is left alone, so a value you set stays the one in effect. **v0.16.1**: a name with a `# NAME=` placeholder (what [`evnx align`](/guides/commands/align#keys-the-file-lacks) writes) is filled on that line instead of appended. `add` keeps a `.bak` of the `.env` it changes, listed by [`evnx history`](/guides/commands/history), so [`evnx undo .env`](/guides/commands/undo) reverts only this change. A read-only `.env` is refused (exit `2`) |
 | `.env`, when there is none | Created as a copy of `.env.example`, as `evnx init` does: asked in a terminal, done under `--yes` |
-| `.gitignore` | Written only when `add` creates `.env` (`.gitignore` first). Otherwise checked: `add` warns if the `.env` it wrote to could be committed |
+| `.gitignore` | **v0.17.0** — when git would commit the `.env` it writes to, `add` adds evnx's `.env` rules, also for a `.env` that was already there. Before, it only warned about an existing one |
 
 ```console
 $ evnx add service redis --yes
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Created .env from .env.example
 ✓ Added 5 variables for Redis
 ```

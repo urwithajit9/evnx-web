@@ -8,7 +8,7 @@ excerpt: "Complete reference for .evnx.toml — the optional project-level polic
 difficulty: intermediate
 timeToComplete: "10 minutes"
 tags: ["configuration", "toml", "reference", "scan", "validate"]
-commands: ["add", "backup", "cloud link", "cloud run", "config show", "convert", "diff", "init", "platform", "scan", "scan rules list", "spec init", "sync", "validate"]
+commands: ["add", "backup", "cloud link", "cloud run", "config show", "convert", "diff", "doctor", "init", "migrate", "platform", "platform status", "scan", "scan rules list", "set", "spec export", "spec init", "sync", "validate"]
 evnxVersion: "0.16.1"
 prerequisites:
   - commands/scan
@@ -185,6 +185,13 @@ hints = false                  # no commented suggestions in [vars] (v0.16.1+)
 PORT         = { format = "port", description = "HTTP listen port" }
 STRIPE_KEY   = { secret = true, environments = ["production"] }
 DEBUG_BANNER = { required = false }
+SESSION_KEY  = { secret = true, generate = "hex" }   # this project makes it (v0.17.0+)
+
+# ─── evnx migrate --to modal, platform status, doctor --modal ────────────────
+[targets.modal]                # v0.17.0+
+secret   = "my-app"            # the Modal Secret
+include  = ["LLM_KEY", "API_*"] # names or globs it holds
+app_file = "modal_app.py"
 ```
 
 ### `[defaults]`
@@ -340,12 +347,13 @@ off by name in `disable`, or filtered with `severity`.
 | `ignore` | list of strings | `[]` | Issue types to suppress. Added to by `--ignore` |
 | `fail_on` | `"error"` \| `"warning"` | `"error"` | **v0.10.8+** — what makes `validate` exit 1. `"warning"` fails on warnings too; `--exit-zero` still wins |
 
-Valid `ignore` entries, all twenty-three: `missing_variable`, `extra_variable`,
+Valid `ignore` entries, all twenty-four: `missing_variable`, `extra_variable`,
 `placeholder_value`, `boolean_trap`, `weak_secret`, `localhost_in_docker`, `duplicate_key`,
 `invalid_url`, `invalid_port`, `invalid_email`, `format_mismatch`, `unknown_spec_key`,
 `unknown_environment`, `env_not_ignored`, `env_tracked`, `reader_mismatch`,
 `lone_carriage_return`, `nul_byte`, `forward_reference`, `not_shell_name`,
-`partial_presence`, `public_secret` and `public_secret_name`. `public_secret_name`
+`partial_presence`, `public_secret`, `public_secret_name` and `contract_secret_mismatch`
+(**v0.17.0+**). `public_secret_name`
 (**v0.16.1+**) is the warning for a secret-like name under a browser prefix such as
 `NEXT_PUBLIC_`; ignoring it leaves the `public_secret` error for a real-looking secret value
 in place. An unknown entry is an error that lists them.
@@ -411,6 +419,7 @@ command behaves. Read by `validate`, `scan` and `sync`.
 | `required` | bool | `true` | Unstated means required. `false` marks a variable that may be absent |
 | `secret` | bool | *unstated* | `true` reports a credential the heuristics cannot name; `false` retracts a guess made from the variable's name |
 | `format` | string | none | `url`, `int`, `port`, `bool`, `email`, or `regex:<pattern>` (**v0.11.0+**: an unknown name is an error, not a regex) |
+| `generate` | string | none | **v0.17.0+** — `"hex"` (32 bytes) or `"hex:<bytes>"`: this project makes the value itself, so [`evnx set --generate`](/guides/commands/set#a-random-secret) and `validate --fix` may too |
 | `description` | string | none | Shown in `evnx validate`'s suggestion when the variable is missing. `evnx sync` does not read it |
 | `environments` | list of strings | all | Which environments the variable is required in |
 
@@ -464,6 +473,37 @@ it rather than silently ignoring it:
 Keep every `[[scan.patterns]]` block at the end of its section and the question does not
 come up.
 </Callout>
+
+---
+
+### `[targets.modal]`
+
+**v0.17.0+.** What each [Modal](https://modal.com) Secret holds. Read by
+[`evnx migrate --to modal`](/guides/commands/migrate#modal), `evnx platform status --modal`,
+`evnx spec export --modal-required-keys` and `evnx doctor --modal`.
+
+| Key | Type | Default | Effect |
+|---|---|---|---|
+| `secret` | string | none | Name of the Modal Secret. Required: evnx does not guess one |
+| `include` | list of strings | every variable | Names or globs the Secret holds |
+| `exclude` | list of strings | `[]` | Names or globs to leave out |
+| `environment` | string | Modal's active one | Modal environment |
+| `profile` | string | the active one | Profile in `~/.modal.toml` |
+| `app_file` | string | every `*.py` that imports `modal` | The app file `doctor --modal` reads, relative to this `.evnx.toml` |
+
+A second Secret goes in `[[targets.modal.extra]]`, with its own `secret`, `include` and `exclude`:
+
+```toml
+[targets.modal]
+secret  = "my-app"
+include = ["LLM_KEY", "API_TOKEN"]
+
+[[targets.modal.extra]]
+secret  = "my-app-hf"
+include = ["HF_TOKEN"]
+```
+
+See [Send secrets to Modal](/guides/integrations/modal).
 
 ---
 

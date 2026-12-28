@@ -1,14 +1,14 @@
 {
   "_comment": "GENERATED — do not hand-edit. Run `node scripts/sync-config.mjs` to refresh from the registries. Committed so builds are deterministic and offline-safe.",
-  "cli": "0.16.1",
+  "cli": "0.17.0",
   "cryptoCrate": "0.3.0",
   "wasm": "0.2.1",
   "minSupportedCli": "0.4.0",
   "downloads": {
-    "crates": 673,
+    "crates": 687,
     "npm": 8018,
     "pypi": 2353,
-    "total": 11044
+    "total": 11058
   },
-  "syncedAt": "2026-12-06T14:18:26.251Z"
+  "syncedAt": "2026-12-28T17:51:40.235Z"
 }

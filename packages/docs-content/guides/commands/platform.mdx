@@ -8,7 +8,7 @@ excerpt: "Reference for evnx platform: compare a local .env with a Vercel projec
 difficulty: "intermediate"
 timeToComplete: "12 minutes"
 tags: ["platform", "vercel", "reference", "cli", "environment-variables", "secrets"]
-commands: ["convert", "migrate", "platform", "platform diff", "platform pull", "platform push"]
+commands: ["convert", "migrate", "platform", "platform diff", "platform pull", "platform push", "platform status"]
 evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
@@ -24,7 +24,9 @@ variables in step, in both directions:
 | `evnx platform pull --to vercel` | Write Vercel's readable values into the local file |
 | `evnx platform push --to vercel` | Create and update Vercel variables from the local file; with `--prune`, delete the ones only Vercel has |
 
-Vercel is the only platform so far, and `--to vercel` is required. The command is behind
+**v0.17.0** — for [Modal](/guides/integrations/modal) there is one read-only subcommand,
+[`evnx platform status --modal`](#modal-status). Everything else on this page is about Vercel, and
+`--to vercel` is required. The command is behind
 the `net` feature: the prebuilt binaries have it, and a `cargo install` build without it
 lists `platform` in the missing-features table.
 
@@ -499,6 +501,32 @@ secret-looking variable is a Secret in **every** environment, and evnx follows:
   environment you push to.
 
 `--sensitive` is the older spelling of the Secret type and still works.
+
+---
+
+## Modal: `status`
+
+**v0.17.0.** `evnx platform status --modal` says whether a Modal Secret holds what the env file has
+now. Exit `0` when it does, `1` when it does not:
+
+```text
+$ evnx platform status --modal
+✗ shop-api: .env changed since 2026-12-28
+    changed: LLM_KEY
+  →  evnx migrate --to modal --modal-secret shop-api --overwrite
+```
+
+Modal never gives a value back. evnx compares the file with its own record of the last
+[`evnx migrate --to modal`](/guides/commands/migrate#modal) from this machine, kept in
+`.evnx/targets.json`: names and keyed digests, never a value. A push from another machine, or a
+change made in Modal's dashboard, is not seen.
+
+| Flag | Description |
+|---|---|
+| `--modal` | The Secrets under `[targets.modal]` |
+| `--target <SECRET>` | One Secret, when there are several |
+| `--env <FILE>` | The env file to compare. Default: the one that was sent |
+| `--modal-env`, `--modal-profile` | As for `migrate` |
 
 ---
 

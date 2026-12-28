@@ -1,0 +1,224 @@
+---
+title: "What evnx init brings to your project"
+section: use-cases
+order: 9
+publishedAt: "2026-12-29"
+updatedAt: "2026-12-29"
+excerpt: "One command gives a project a shared template, a private .env, a .gitignore that protects it, and a contract evnx validate checks. Every way to start, the situations you will meet, and what to watch out for."
+difficulty: beginner
+timeToComplete: "10 minutes"
+tags: ["init", "blueprints", "getting-started", "monorepo", "ci", "evnx"]
+commands: ["init", "set", "validate"]
+evnxVersion: "0.17.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+`evnx init` is the first command most people run. It gives a project four files that keep environment
+variables safe and checkable. This page goes through every way to start, the situations you will meet, and
+what to watch out for. The flags are in the [init reference](/guides/commands/init).
+
+## The four files
+
+| File | Commit it? | What it is |
+|---|---|---|
+| `.env.example` | yes | The template: every name the project reads, with placeholders or safe defaults |
+| `.env` | **never** | Your real values, made from the template. Only you can read it (mode `600`) |
+| `.gitignore` | yes | Ignores `.env`, `.env~` and `.env.*`, and keeps the templates tracked |
+| `.evnx.toml` | yes | The contract: for each variable, whether it is required, whether it is secret, and its format. `evnx validate` checks `.env` against it |
+
+`init` never overwrites a `.env`, and never replaces a template without `--force`.
+
+---
+
+## Five ways to start
+
+| You want | Run |
+|---|---|
+| To choose from a menu | `evnx init` |
+| A named stack | `evnx init --blueprint t3_modern` |
+| To name the parts | `evnx init --with nextjs,postgresql,stripe` |
+| What your manifests declare | `evnx init --detect` |
+| What your code reads | `evnx init --from-source` |
+
+### The menu
+
+Pick **Blank**, **Blueprint** or **Architect**. Blank writes the four files with no variables yet.
+Architect asks for a language, a framework, services and infrastructure; type a word such as `stripe` to
+filter the list. **Esc** goes back to the menu. **Ctrl+C** stops, and nothing is written.
+
+### A blueprint
+
+A blueprint is a named list of components. `evnx init --list-blueprints` shows all eleven. An id works in any
+case, and so does the display name (`--blueprint "T3 Turbo"`):
+
+```text
+$ evnx init --blueprint t3_modern --yes
+
+✓ Created .env.example with 20 variables
+✓ Created .env from .env.example
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
+  ✓ 20 names from .env.example → .evnx.toml (6 secret, 4 with a format)
+
+Next steps:
+  1. Fill in the placeholder values in .env: evnx set --fill
+  2. Commit .env.example, .gitignore and .evnx.toml (the contract validate checks; --no-contract skips it); never commit .env
+  3. Check it: evnx validate
+  4. Add more later: evnx add
+```
+
+### Components
+
+Name the parts yourself. Short names work too, so these two write the same files:
+
+```bash
+evnx init --with nextjs,postgresql,stripe --yes
+evnx init --with next --with pg --with stripe --yes
+```
+
+`evnx init --list-components` lists all 59. A typo gets a suggestion, and nothing is written.
+
+### Detection
+
+`init` reads `package.json`, `pyproject.toml`, `requirements.txt`, compose files and more. At a terminal it
+proposes and asks; `--detect` accepts without asking:
+
+```text
+$ evnx init --detect
+
+  Detected
+  ✓  Clerk                  @clerk/nextjs           package.json
+  ✓  Next.js                next                    package.json
+  ✓  Stripe                 stripe                  package.json
+
+  9 variables from 3 components
+
+✓ Created .env.example with 9 variables
+```
+
+When nothing is detected, nothing is written.
+
+### Your source code
+
+`--from-source` finds the variables the code reads (`process.env.X`, `import.meta.env.X`, `os.getenv`,
+pydantic settings, `env::var` and others) and adds the missing ones to the template. It only adds:
+
+```text
+$ evnx init --from-source --yes
+
+  scanned 1 source file
+  ·  1 dynamic read at src/app.js:6: the name is computed, so it is not proposed; add it yourself if it is a variable
+
+  5 variables read by the code
+     PORT                         src/app.js:2
+     REDIS_URL                    src/app.js:4
+     STRIPE_SECRET_KEY            src/app.js:2
+     VITE_API_URL                 src/app.js:3
+
+  1 already in .env.example  ·  4 new  ·  1 unused
+     !  UNUSED_VAR is in .env.example but named nowhere in the source
+✓ Added 4 variables from the source
+```
+
+---
+
+## Situations you will meet
+
+### A fresh clone
+
+The template is in git and `.env` is not. Run `evnx init --yes`: the template stays as it is, and `.env` is
+created from it. Then `evnx set --fill` asks for each value.
+
+### A template you wrote yourself
+
+`init` will not replace it. It tells you how to add to it instead:
+
+```text
+$ evnx init --with stripe --yes
+Error: ./.env.example already exists.
+
+Refusing to overwrite it without being asked to: it may be hand-maintained.
+
+To add the variables to it, keeping what is there:
+  evnx add service stripe
+To replace it:
+  the same command with --force
+
+evnx stopped before making changes (exit 2). Run one of the commands above.
+```
+
+### Only a `.env.development`
+
+`init` adopts it. It records which file the project uses and makes a template from the names, with
+placeholders and never your values:
+
+```text
+$ evnx init --yes
+✓ Adopted .env.development: .evnx.toml sets [defaults] env_name = "development"
+✓ Created .env.example from the names in .env.development (placeholders, no values); no env file was changed
+  ✓ 2 names from .env.example → .evnx.toml (2 secret, 1 with a format)
+```
+
+### A monorepo
+
+Run `init` for each app. Each folder gets its own contract, and the root's is left alone:
+
+```text
+$ evnx init --with nextjs --yes --dir apps/web
+  folder    apps/web
+
+✓ Created .env.example with 2 variables from 1 component
+  …
+  ✓ 2 names from .env.example → apps/web/.evnx.toml (0 secret, 2 with a format)
+     its own project: .evnx.toml was not changed; evnx commands in this folder read this one
+```
+
+The [monorepo guide](/guides/use-cases/monorepo-pnpm-turborepo) goes further.
+
+### CI and scripts
+
+`init` never asks when `CI` is set or there is no terminal. It stops with exit `4` and prints the commands
+that would work:
+
+```text
+$ CI=1 evnx init
+Error: detected 1 component but CI is set, so init does not ask.
+
+Accept them:   evnx init --detect
+Name them:     evnx init --with nextjs
+Skip them:     evnx init --yes      (writes blank files)
+
+evnx stopped before making changes (exit 4). Run one of the commands above.
+```
+
+In a script, pass `--yes` with `--with`, `--blueprint` or `--detect`. `--json` prints one JSON document, also
+when it fails. `--dry-run` shows what would be written and writes nothing.
+
+---
+
+## What to watch out for
+
+- **A placeholder is not a value.** `evnx validate` fails on a required name that still has one, and on a
+  required URL that still says `user:password@`.
+- **Deploy tokens do not belong in `.env`.** Vercel, Railway, Fly and Modal tokens are listed as comments under
+  `# ── Set in CI, not here ──`. Put them in your CI provider's secret store.
+- **Browser names are public.** `NEXT_PUBLIC_*` and `VITE_*` values are built into the page. Never put a secret
+  under one.
+- **A later `.gitignore` line can undo the protection.** If someone adds `!.env`, `init` names the line.
+- **`--force` replaces the template, not `.env`.** Your values stay, and new names are added.
+
+## Settings for later
+
+| You want | How |
+|---|---|
+| `.env.staging` instead of `.env` | `--env-name staging`. It is recorded, so later commands read it too |
+| A template called `.env.sample` | `init` uses the one you have, or set `[defaults] example = ".env.sample"` in `.evnx.toml` |
+| No contract, only the env files | `--no-contract` |
+| The lists as data | `--list-components --json`, `--list-blueprints --json` |
+
+## See also
+
+- [evnx init](/guides/commands/init): every flag and exit code
+- [evnx set](/guides/commands/set#filling-in-placeholders): fill in the placeholders
+- [evnx spec](/guides/commands/spec): what the contract can say

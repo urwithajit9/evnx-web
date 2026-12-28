@@ -163,7 +163,7 @@ Redirect instead of `--output`: `evnx scan --format sarif > results.sarif`.
 
 ### Built-in rules
 
-evnx ships **70 rules** (63 in 0.13.0 to 0.15.0, 13 in 0.12). A rule is in the core only when the
+evnx ships **72 rules** (70 in 0.16, 63 in 0.13.0 to 0.15.0, 13 in 0.12). A rule is in the core only when the
 provider documents a fixed prefix, or a fixed length and character set. Each has a stable
 `id` (`aws-access-key`), a `provider`, a `category` and a test that must match and a near
 miss that must not. Providers whose keys have no documented shape (Postmark, Cloudflare,
@@ -175,7 +175,7 @@ your own rule for them.
 | `source-ci` | 19 | GitHub, GitLab (12 token kinds), npm, PyPI, Docker Hub, Azure DevOps, Bitbucket |
 | `cloud` | 8 | AWS, Azure storage and SAS, DigitalOcean, Heroku, Fly.io, Google API key |
 | `messaging-email` | 7 | Twilio, SendGrid, Mailgun, Slack, Discord, Telegram |
-| `ai` | 7 | OpenAI, Anthropic, Hugging Face, Groq, xAI, Replicate, Perplexity |
+| `ai` | 9 | OpenAI, Anthropic, Hugging Face, Groq, xAI, Replicate, Perplexity, Modal (**v0.17.0**) |
 | `saas` | 6 | Shopify, Linear, Atlassian, Postman, Notion, UploadThing |
 | `observability` | 5 | Sentry, New Relic, Grafana |
 | `payments` | 4 | Stripe live, test, restricted and webhook secrets |
@@ -1332,6 +1332,8 @@ positives, now fixed:
 - **Digests used as identifiers.** `CACHE_KEY`, `ETAG_KEY` and `IDEMPOTENCY_KEY` holding a
   32, 40 or 64 digit hex digest are not credentials. Any other word in the name
   (`CACHE_API_KEY`, `API_KEY`, `HASH_KEY`) or any other value keeps the check.
+- **Keys made for the browser, under a browser prefix** (**v0.17.0**): Supabase `sb_publishable_`
+  and `anon` JWTs, Clerk `pk_`, Mapbox `pk.`, Sentry DSNs and Firebase `AIza` web keys.
 - **A Stripe publishable key** (`pk_live_`, `pk_test_`) is public by design and is not
   reported by name or by entropy. A *secret* key under `NEXT_PUBLIC_` still is.
 - **References are not values** in YAML, JSON and TOML: a whole-value template
