@@ -1,0 +1,159 @@
+---
+section: "commands"
+order: 3
+title: "evnx rename"
+publishedAt: "2026-12-29"
+updatedAt: "2026-12-29"
+excerpt: "Reference for evnx rename: change a variable's name in .env, or in every env file, the template and the contract, and keep its value and comments."
+difficulty: "beginner"
+timeToComplete: "3 minutes"
+tags: ["rename", "reference", "cli", "environment-variables"]
+commands: ["rename", "undo"]
+evnxVersion: "0.17.0"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+**v0.17.0+** — `evnx rename` changes a variable's name and leaves the rest of its line alone:
+the value, quotes, comments and `export` all stay. If another value uses `${OLD}`, it
+becomes `${NEW}`.
+
+By default only `.env` changes. Use `--all` to rename it in every env file, the template and
+the contract in one run.
+
+---
+
+## Command signature
+
+```bash
+evnx rename <OLD> <NEW> [OPTIONS]
+```
+
+Names are case-sensitive.
+
+### Options
+
+| Flag | Description |
+|------|-------------|
+| `--all` | Rename in every env file, the template and `[vars.OLD]` in `.evnx.toml` |
+| `--code` | Also list the source lines that still say `OLD`. evnx never edits code |
+| `-n`, `--dry-run` | Show what would change; write nothing |
+| `--force` | Rename even though `NEW` is already there: its line stays and `OLD`'s goes |
+| `--env <FILE>` | Env file to use instead of `.env` |
+| `--env-name <NAME>` | Use `.env.<NAME>` instead of `.env` |
+| `-C`, `--dir <DIR>` | Project folder (default: the current folder) |
+| `-y`, `--yes` | Rename without asking. Needed when there is no terminal |
+
+---
+
+## Rename everywhere
+
+The examples use a project where `.env`, `.env.staging`, `.env.example` and `.evnx.toml` all
+name `DB_URL`, and `db.js` reads it. Preview first:
+
+```console
+$ evnx rename DB_URL DATABASE_URL --all --code --dry-run
+  config    .evnx.toml
+  ./.env             DB_URL → DATABASE_URL
+  ./.env.staging     DB_URL → DATABASE_URL
+  ./.env.example     DB_URL → DATABASE_URL
+  .evnx.toml         DB_URL → DATABASE_URL
+Dry run: nothing was written.
+  Source that still says DB_URL (evnx does not edit code):
+    db.js:1
+```
+
+Then run it:
+
+```console
+$ evnx rename DB_URL DATABASE_URL --all --code --yes
+  config    .evnx.toml
+✓ ./.env             DB_URL → DATABASE_URL   undo: evnx undo .env
+✓ ./.env.staging     DB_URL → DATABASE_URL   undo: evnx undo .env.staging
+✓ ./.env.example     DB_URL → DATABASE_URL   undo: evnx undo .env.example
+✓ .evnx.toml         DB_URL → DATABASE_URL   undo: evnx undo .evnx.toml
+  Source that still says DB_URL (evnx does not edit code):
+    db.js:1
+```
+
+In `.env`, the comment is still there and the reference followed:
+
+```text
+# main database
+DATABASE_URL=postgres://localhost/app
+REPORTS_URL=${DATABASE_URL}?schema=reports
+```
+
+<Callout type="warning">
+**Change your code and your hosting settings too.** evnx lists the source lines with `--code`
+but does not edit them. It also does not rename the variable at Vercel, in GitHub Actions or
+in a vault.
+</Callout>
+
+---
+
+## Rename in one file
+
+Without `--all`, only `.env` changes, and the run says where the old name is left:
+
+```console
+$ evnx rename DB_URL DATABASE_URL --yes
+  config    .evnx.toml
+✓ ./.env             DB_URL → DATABASE_URL   undo: evnx undo .env
+  DB_URL is still in ./.env.staging, ./.env.example, .evnx.toml. To rename it everywhere: evnx rename DB_URL DATABASE_URL --all
+```
+
+For another env file, name it with `--env-name staging` or `--env .env.staging`.
+
+---
+
+## When the new name is already there
+
+evnx stops and changes nothing:
+
+```console
+$ evnx rename DB_URL DATABASE_URL --yes
+  config    .evnx.toml
+Error: DATABASE_URL is already in ./.env, so nothing was renamed.
+  --force keeps DATABASE_URL's own line there and removes DB_URL's.
+
+No verdict: evnx stopped at the error above. This is not a clean result.
+```
+
+With `--force`, the line that already has the new name is kept and the old line is removed.
+`--force` is refused when another value refers to the old name, because that value would
+change.
+
+---
+
+## Undo
+
+Each file is copied to `.bak` before it changes, and the output gives the command that puts
+it back:
+
+```bash
+evnx undo .env
+```
+
+The copy holds the same secrets as the file, so keep `*.bak` out of git.
+
+---
+
+## Exit codes
+
+| Code | Meaning |
+|------|---------|
+| `0` | Renamed, or a dry run |
+| `2` | Refused or could not run: `OLD` is not there, or `NEW` already is |
+| `4` | You answered no, or there is no terminal to ask on and no `--yes` |
+| `141` | Output closed early (broken pipe) |
+
+---
+
+## See also
+
+- [evnx set](/guides/commands/set) — change a variable's value
+- [evnx remove](/guides/commands/remove) — take a variable out
+- [evnx spec](/guides/commands/spec) — the `[vars]` contract that `--all` updates
+- [evnx undo](/guides/commands/undo) — put a file back
