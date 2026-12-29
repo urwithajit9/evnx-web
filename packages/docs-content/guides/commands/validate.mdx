@@ -91,7 +91,7 @@ $ evnx validate
 
   ✗  SECRET_KEY looks like a placeholder
      ./.env
-     →  Run: openssl rand -hex 32
+     →  Run: evnx set SECRET_KEY --generate
      ·  fixable with --fix
 
   !  DEBUG is set to "False" (string, not boolean)
@@ -267,8 +267,9 @@ These are the issue types — the names `--ignore` takes and the `type` field in
 | Type | Severity | When | `--fix` |
 |------|----------|------|---------|
 | `missing_variable` | error | A variable in `.env.example` (or required in `[vars]`) is absent from `.env` | Adds it — see [Fixing](#fixing-with---fix) |
-| `placeholder_value` | error | The value is empty, `changeme`, `<…>`, anything starting `your_`, and similar | Only for the app's own secrets and passwords |
+| `placeholder_value` | error; **v0.17.0**: warning for an optional variable | The value is empty, `changeme`, `<…>`, anything starting `your_`, and similar | Only for the app's own secrets and passwords |
 | `weak_secret` | error | A secret-shaped name (`*_SECRET`, `*_KEY`, `*_PASSWORD`, `*_TOKEN`, …; since 0.11.0 not `*PUBLIC_KEY*` or `*PUBLISHABLE_KEY*`) whose real value is too short — under 32 characters for `SECRET_KEY`, `*_SECRET_KEY` and `NEXTAUTH_SECRET`, under 16 for the rest — or mostly a weak word such as `password` or `1234` | Only with `--rotate-weak-secrets`, and never for a key a provider issues |
+| `contract_secret_mismatch` | warning | **v0.17.0** — `[vars]` says `secret = false`, but the value looks like a secret key | — |
 | `boolean_trap` | warning | The value is exactly `True` or `False` | Lowercases it |
 | `duplicate_key` | warning | The same key is assigned more than once. Names the lines and which one takes effect | — |
 | `extra_variable` | warning | **`--strict` only.** A variable set but not declared, or one set in a file its `environments` exclude | — |
@@ -288,6 +289,15 @@ These are the issue types — the names `--ignore` takes and the `type` field in
 | `forward_reference` | warning | **v0.13.0+** — a bare `$NAME` (no braces) names a variable assigned further down. See [Order and names](#order-and-names) | — |
 | `not_shell_name` | warning | **v0.13.0+** — a key a shell cannot `export` (it holds `.`, `-`, `[` or `]`, or starts with a digit). See [Order and names](#order-and-names) | — |
 
+**v0.17.0** — a required URL that still holds a sample password is an error, and `--fix` never
+touches it:
+
+```text
+  ✗  A_URL still has the sample password in its URL
+     ./.env
+     →  Put the real user and password in the URL
+```
+
 `expansion_order`, the warning 0.12 gave for a line whose value changes under the
 0.13.0 expansion rules, is retired (**v0.13.0+**). `--ignore expansion_order` is still
 accepted and does nothing, so a CI job that names it keeps working.
@@ -303,6 +313,15 @@ behind them. A secret-shaped value under one is an **error**:
      ./.env
      →  Rotate the value where it is issued, and read it on the server under a name without the public prefix
 ```
+
+**v0.17.0** — keys made for the browser are no longer flagged: Supabase `sb_publishable_…` and `anon`
+JWTs, Stripe and Clerk `pk_…`, Mapbox `pk.…`, Sentry DSNs and Firebase `AIza…` web keys. Their secret
+twins (`sb_secret_…`, `service_role`, `sk_…`) still fail, also when pasted under a
+`*_PUBLISHABLE_KEY` name.
+
+The contract decides the rest. `secret = false` silences this check for a variable, unless its value
+still looks like a secret key (the `contract_secret_mismatch` warning). `secret = true` fails any real
+value under a public prefix.
 
 `--ignore public_secret` skips it. The prefix list is one list, shared with `scan` and with
 `evnx platform` (with `--to vercel`); it matches in any case and includes `STORYBOOK_`.
@@ -451,6 +470,9 @@ and indentation on every other line are left byte for byte. A repaired line is w
 as `NAME=value`, so a trailing comment on that line is not kept:
 `DEBUG=False   # trailing` becomes `DEBUG=false`.
 
+**v0.17.0**: `--fix` also makes a value for a name whose contract entry has
+[`generate`](/guides/commands/spec#the-contract).
+
 ### What it does, variable by variable
 
 | Finding | What `--fix` writes |
@@ -519,7 +541,7 @@ evnx validate --fix --dry-run
 
   ✗  SECRET_KEY looks like a placeholder
      ./.env
-     →  Run: openssl rand -hex 32
+     →  Run: evnx set SECRET_KEY --generate
      ·  fixable with --fix
 
   !  DEBUG is set to "False" (string, not boolean)
@@ -1060,7 +1082,7 @@ $ evnx validate --format json
       "variable": "SECRET_KEY",
       "message": "SECRET_KEY looks like a placeholder",
       "location": "./.env",
-      "suggestion": "Run: openssl rand -hex 32",
+      "suggestion": "Run: evnx set SECRET_KEY --generate",
       "auto_fixable": true
     },
     {
@@ -1155,7 +1177,7 @@ the pull request:
 $ evnx validate --format github
 ::error file=.env,line=1::Missing required variable: PORT%0ASuggestion: Add PORT=<value> to ./.env
 ::error file=.env,line=1::Missing required variable: STRIPE_KEY%0ASuggestion: Add STRIPE_KEY=<value> to ./.env. If it is optional: run `evnx spec init`, then set `required = false` under [vars.STRIPE_KEY] in .evnx.toml
-::error file=.env,line=4::SECRET_KEY looks like a placeholder%0ASuggestion: Run: openssl rand -hex 32
+::error file=.env,line=4::SECRET_KEY looks like a placeholder%0ASuggestion: Run: evnx set SECRET_KEY --generate
 ::warning file=.env,line=3::DEBUG is set to "False" (string, not boolean)%0ASuggestion: Use false or 0 for proper boolean handling
 ```
 

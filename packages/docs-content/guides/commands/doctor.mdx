@@ -42,6 +42,7 @@ evnx doctor [OPTIONS] [PATH]
 | `--fix` | Repair what can be repaired: `.gitignore` entries and file modes. See [`--fix`](#--fix) |
 | `-y`, `--yes` | **v0.16.1** — accepted with `--fix`, as on every other command that writes. `doctor --fix` asks nothing, so it changes nothing |
 | `--all` | **v0.15.0** — also run `validate`, `sync --check` and `scan`, in one report with one verdict. See [`--all`](#--all) |
+| `--modal` | **v0.17.0** — also check the Modal app file. See [`--modal`](#--modal) |
 | `--strict` | Count warnings as problems, so they affect the exit code |
 | `--skip-without-env` | **v0.10.15+** — with no env file, skip (exit 0) and say so. For pre-commit hooks, **not** for CI |
 | `--format <FORMAT>` | `pretty` (default) or `json`. An unknown value is an error, exit 2. `text` was renamed `pretty` in v0.15.0 |
@@ -475,6 +476,36 @@ commands, `evnx doctor --all` is the one to run.
 
 ---
 
+## `--modal`
+
+**v0.17.0.** `evnx doctor --modal` also reads the Python file of a [Modal](https://modal.com) app. It
+takes `app_file` from [`[targets.modal]`](/guides/reference/configuration-file#targetsmodal), or
+every `*.py` in the project folder that imports `modal`. It contacts nothing.
+
+| Rule | It wants | When not |
+|---|---|---|
+| M001 | Containers get the settings the app reads. The file is imported again in the container, without your shell's variables | warning |
+| M002 | The app does not send a whole `.env` (`Secret.from_dotenv`) | warning |
+| M003 | `Secret.from_name` has `required_keys` | warning |
+| M004 | `required_keys` and `[targets.modal]` name the same variables | warning |
+| M005 | No secret is written in the app file | error |
+| M006 | Web endpoints ask who is calling | information |
+| M007 | No secret is on a subprocess's command line, where servers log it | error |
+| M008 | GPU functions stop soon after the last call | information |
+| M009 | HTTP clients follow Modal's redirects | warning |
+
+```text
+  !  Modal: Secret.from_name says its required_keys
+     app.py:7: the Secret shop-api is used without required_keys, so a missing name shows only at run time. Add required_keys=["HF_TOKEN", "LLM_KEY"]
+     → https://modal.com/docs/guide/secrets
+```
+
+`evnx doctor --modal --fix` adds `required_keys` to a call that fits on one line, and changes nothing
+else in the file. In a Modal project, `doctor` without the flag also checks where the Modal token is
+kept.
+
+---
+
 ## `--fix`
 
 ```bash
@@ -482,7 +513,7 @@ evnx doctor --fix
 ```
 
 ```text
-✓ Fixed: .gitignore: added .env*, !.env*.example, !.env*.sample, !.env*.template, .env*.bak*
+✓ Fixed: .gitignore: added .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template, .env*.bak*
   ✗  Validate .env file existence, security, and syntax
      .env is tracked by git: its values are in the repository history
      → git rm --cached .env, commit, then rotate every secret it held (`evnx scan .` lists them)

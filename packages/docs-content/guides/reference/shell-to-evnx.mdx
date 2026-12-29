@@ -33,7 +33,7 @@ the evnx version adds. Where the shell is just as good, it says that too.
 | A fresh clone has only the template | `cp .env.example .env` | `evnx init --yes` | The copy is `0600` (`cp` uses your umask, often `0644`) and `.gitignore` is checked. Run twice, it says the project is already set up |
 | Variables for a service | `cat >> .env.example << 'EOF'`<br/>`REDIS_URL=…` then the same for `.env` | `evnx add service redis --yes` | Both files, under one heading, with no name added twice; a `# REDIS_URL=` placeholder is filled where it stands, and the old `.env` is kept as `.env.bak` for `evnx undo` |
 | Your own variables | `echo 'API_URL=…' >> .env`<br/>`echo 'API_URL=' >> .env.example` | `evnx add custom API_URL=https://api.example.com --yes` | The value goes into `.env` only; the template gets a placeholder |
-| A stack | copy a README's list by hand | `evnx init --with nextjs,postgresql,stripe --yes` | 56 components; `evnx init --list-components` shows them |
+| A stack | copy a README's list by hand | `evnx init --with nextjs,postgresql,stripe --yes` | 59 components; `evnx init --list-components` shows them |
 | Settings in a config file | retype each key as `NAME=value` | `evnx add import config.json` | JSON, YAML, `.properties`, INI, CSV and `web.config`; `--dry-run` shows each key's new name first. See [Import config into .env](/guides/use-cases/import-config-into-env) |
 
 <CodeTabs defaultTab="With evnx">

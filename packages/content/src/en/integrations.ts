@@ -10,7 +10,7 @@
 // of them (Docker is the docker-compose export only).
 //
 // Sources: commands/platform (Vercel, both directions, 0.14.0+),
-// commands/migrate (GitHub Actions upload), commands/convert (14 formats;
+// commands/migrate (GitHub Actions upload; Modal, 0.17.0+), commands/convert (14 formats;
 // railway still experimental), integrations/github-actions.
 
 import type { SectionHeading } from "../types";
@@ -53,7 +53,7 @@ export const integrations: SectionHeading & {
 
   syncs: {
     title: "Syncs with",
-    lede: "evnx reads and writes these itself.",
+    lede: "evnx talks to these itself.",
     targets: [
       {
         name: "Vercel",
@@ -65,6 +65,13 @@ export const integrations: SectionHeading & {
           "evnx platform pull --to vercel",
           "evnx platform push --to vercel",
         ],
+      },
+      {
+        name: "Modal",
+        body: "Send the variables an app needs, and only those, to a Modal Secret, then see when your .env has changed since. evnx runs your own modal command.",
+        docsSlug: "integrations/modal",
+        command: { label: "evnx migrate", guide: "migrate" },
+        commands: ["evnx migrate --to modal --dry-run", "evnx platform status --modal"],
       },
       {
         name: "GitHub Actions",

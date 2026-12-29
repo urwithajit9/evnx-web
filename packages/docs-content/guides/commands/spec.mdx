@@ -3,13 +3,13 @@ title: "evnx spec"
 section: commands
 order: 12
 publishedAt: "2026-09-22"
-updatedAt: "2026-12-05"
+updatedAt: "2026-12-29"
 excerpt: "Declare what each variable is — required, a URL, a secret, production-only — in a contract .env.example cannot express. Generated from your project, then enforced by evnx validate."
 difficulty: intermediate
 timeToComplete: "8 minutes"
 tags: ["spec", "contract", "validate", "schema", "evnx"]
-commands: ["add", "add service", "diff", "init", "scan", "spec check", "spec init", "sync", "template", "validate"]
-evnxVersion: "0.16.1"
+commands: ["add", "add service", "diff", "init", "scan", "set", "spec check", "spec export", "spec init", "spec set", "sync", "template", "validate"]
+evnxVersion: "0.17.0"
 prerequisites:
   - getting-started/installation
   - commands/validate
@@ -36,6 +36,8 @@ evnx spec init --merge
 evnx spec init --env-name staging
 evnx spec init --with django,postgresql,stripe
 evnx spec check
+evnx spec set DATABASE_URL required=true format=url
+evnx spec export --modal-required-keys
 </CommandSignature>
 
 ---
@@ -59,6 +61,16 @@ format   = "bool"
 [vars.SENTRY_DSN]
 environments = ["production"]
 secret       = true
+```
+
+**v0.17.0** — `generate = "hex"` (or `"hex:48"` for 48 bytes) says your project makes this value
+itself, so [`evnx set --generate`](/guides/commands/set#a-random-secret) and `validate --fix` may
+make it too:
+
+```toml
+[vars.INTERNAL_API_KEY]
+secret   = true
+generate = "hex"
 ```
 
 | Field | Type | Meaning |
@@ -581,7 +593,7 @@ $ evnx sync --direction reverse --yes
 │   • ONLY_IN_SPEC  (required by [vars] in .evnx.toml)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
 
-· Force mode: adding the template's values (placeholders where it has none), skipping prompts
+· --yes: adding the template's values (placeholders where it has none)
 ✓ Added 1 variable to .env
 ```
 
@@ -680,6 +692,55 @@ As a pre-commit hook:
   hooks:
     - id: evnx-spec-check
 ```
+
+---
+
+## Changing one field: `evnx spec set`
+
+**v0.17.0.** `spec set` changes fields of one variable in `.evnx.toml` and nothing else. Your
+comments, the order and the line endings stay:
+
+```text
+$ evnx spec set DATABASE_URL secret=true format=url
+  config    .evnx.toml
+✓ .evnx.toml  [vars.DATABASE_URL]
+  required = true
+  secret = true
+  format = "url"
+  undo: evnx undo .evnx.toml
+```
+
+| You type | What happens |
+|---|---|
+| `evnx spec set NAME field=value …` | Sets `required`, `secret`, `format`, `generate`, `description` or `environments` (names separated by commas) |
+| `--unset FIELD` | Takes the field out, so its default applies. Repeatable |
+| `--create` | Declares a name `[vars]` does not have. Without it, an undeclared name is refused |
+| `-n`, `--dry-run` | Prints the lines that would change, writes nothing |
+
+The result must load as a contract, or nothing is written. A field evnx does not know is refused
+with a suggestion:
+
+```text
+$ evnx spec set DATABASE_URL secrt=true
+Error: 'secrt' is not a contract field. Did you mean secret?
+  Fields: required, secret, format, generate, description, environments.
+```
+
+Exit codes: `0` done, `2` refused before any change.
+
+## Names for a Modal app: `evnx spec export`
+
+**v0.17.0.** `spec export --modal-required-keys` prints the names a Modal Secret holds, as the
+Python list `modal.Secret.from_name` takes:
+
+```text
+$ evnx spec export --modal-required-keys
+["HF_TOKEN", "LLM_KEY"]
+```
+
+They come from [`[targets.modal]`](/guides/reference/configuration-file#targetsmodal). `spec check`
+also warns where that section and `[vars]` disagree. See
+[Send secrets to Modal](/guides/integrations/modal).
 
 ---
 

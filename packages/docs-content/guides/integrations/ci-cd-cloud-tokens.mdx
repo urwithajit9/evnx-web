@@ -139,11 +139,9 @@ evnx account
 (`not set` and `from file (EVNX_KEY_BUNDLE_FILE)` are the other two readings.)
 
 <Callout type="info" title="If evnx auth status fails with a token">
-Some servers still hand sealed key material to tokens. Against one of those, `evnx auth status`
-in 0.16.1 cannot read the short answer a token gets and exits `2` with
-``could not read the server's response: missing field `user_id` ``. The token itself is fine:
-`cloud pull`, `run` and `history` work. Test a token with
-`evnx cloud history --vault "$EVNX_VAULT_ID"` instead.
+Update to **v0.17.0**. Some servers still hand sealed key material to tokens, and against one of
+those 0.16.1 exits `2` with ``missing field `user_id` ``. The token itself is fine: `cloud pull`,
+`run` and `history` work.
 </Callout>
 
 ---

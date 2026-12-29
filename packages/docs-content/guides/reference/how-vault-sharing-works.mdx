@@ -8,7 +8,7 @@ excerpt: "Which key opens a vault someone shared with you: three people, seven s
 difficulty: beginner
 timeToComplete: "15 minutes"
 tags: ["cloud", "vault", "sharing", "cryptography", "zero-knowledge", "team"]
-commands: ["auth login", "auth register", "cloud link", "cloud pull", "cloud push", "vault create", "vault leave", "vault list", "vault revoke", "vault share"]
+commands: ["auth login", "auth register", "cloud pull", "cloud push", "vault create", "vault leave", "vault list", "vault revoke", "vault share"]
 evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/cloud-sync-quickstart
@@ -63,7 +63,7 @@ A role decides what the server will **hand you**. It cannot give anyone the abil
 **decrypt**, because the server never holds an unlocked key to give.
 
 <Callout type="info" title="Everything on this page was run">
-Every command and every output below comes from the evnx 0.16.1 release binary
+Every command and every output below comes from the evnx 0.16.1 release binary (the `cloud link` hint is as 0.17.0 prints it)
 against a local evnx-server, with three throw-away accounts. The values in the example
 file are made up, and folders are shown under each person's home. Where an output names
 the server, it shows `https://api.evnx.dev`, the address you will see, in place of the
@@ -158,11 +158,8 @@ evnx vault create myapp --environment production
 ```
   ✓ created myapp/production
 
-  Next:  evnx cloud push --vault myapp/production   (or bind this folder once with  evnx cloud link --vault myapp/production  and a bare  evnx cloud push  works)
+  Next:  evnx cloud push --vault myapp/production   (or bind this folder once with  evnx cloud link myapp/production  and a bare  evnx cloud push  works)
 ```
-
-(`cloud link` takes the vault as a plain argument, `evnx cloud link myapp/production`; the
-`--vault` in that hint is a mistake in 0.16.1.)
 
 Before any of this, AJ's password has to open AJ's own locked keypair. A mistyped
 password is refused here, so no vault is ever sealed under a typo (v0.10.18+).

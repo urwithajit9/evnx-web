@@ -96,12 +96,9 @@ The file is the project's one `.evnx.toml`: the config in force, found at or abo
 
 `evnx cloud unlink` removes the vault from `.evnx.toml` and touches nothing else.
 
-<Callout type="warning" title="unlink keeps the file from link --env">
-In 0.16.1, `unlink` removes `vault` but leaves `[cloud] file` in `.evnx.toml`. If you bound a
-file with `link --env` and later run `evnx cloud link` for another vault, `push` and `pull`
-still use the old file. Delete the `file = "…"` line by hand, or pass `--env` when you link
-again. The `file` line that `push` prints shows which file it is about to send.
-</Callout>
+**v0.17.0** — `unlink`, and `link` to another vault, also drop the `file` that `link --env`
+recorded, because it belongs to the vault it was bound with. In 0.16.1 it stayed, and the next
+`push` could send the old vault's file.
 
 ---
 
@@ -182,10 +179,8 @@ and **v0.16.0** so does answering no (it exited `0`).
 A deploy script that deliberately shrinks a vault needs `--yes`. This is the guard against pushing
 the wrong file over a good vault.
 
-<Callout type="warning" title="Keep your --env when you add --yes">
-With no terminal, 0.16.1 suggests `evnx cloud push --vault my-api/production --yes`, without the
-`--env` you passed. Run as printed, that pushes the default file. Add `--yes` to your own command.
-</Callout>
+**v0.17.0**: with no terminal, the command it prints to copy keeps the `--env` you passed. 0.16.1 left
+it out, so run as printed it pushed the default file.
 
 <OptionTable>
   <Option flag="--vault" type="string">Vault to push to: `name`, `name/environment`, or an id. Optional in a bound directory.</Option>

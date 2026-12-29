@@ -65,7 +65,7 @@ evnx add custom APP_NAME=my-app APP_ENV=development DEBUG=true DATABASE_URL STRI
 ```text
 ✓ Created .env.example (no variables yet)
 ✓ Created .env from .env.example
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
   ✓ created .evnx.toml with an empty [vars]: evnx add records new variables there
 …
   .gitignore: added *.bak, .evnx/backups.json (a backup holds the same secrets as the file)
@@ -109,7 +109,7 @@ From a project whose template lists seven names, three of them empty:
 
 ```text
 · .env.example is the project's template: kept as it is
-✓ Created .gitignore with .env*, !.env*.example, !.env*.sample, !.env*.template
+✓ Created .gitignore with .env, .env~, .env.*, !.env*.example, !.env*.sample, !.env*.template
 ✓ Created .env from .env.example
   ✓ 7 names from .env.example → .evnx.toml (3 secret, 3 with a format)
 
@@ -592,7 +592,7 @@ evnx sync --yes
 
 ```text
 …
-· Force mode: using placeholder values and skipping prompts
+· --yes: adding with placeholder values
 ✓ Added 2 variables to .env.example
 ```
 

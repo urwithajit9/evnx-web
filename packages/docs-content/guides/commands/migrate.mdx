@@ -3,13 +3,13 @@ section: "commands"
 order: 6
 title: "evnx migrate"
 publishedAt: "2026-03-05"
-updatedAt: "2026-12-06"
-excerpt: "Generate the commands that move your .env into a cloud secret manager. evnx writes them out; you run them. GitHub Actions is the one destination it uploads to directly."
+updatedAt: "2026-12-29"
+excerpt: "Generate the commands that move your .env into a cloud secret manager. evnx writes them out; you run them. GitHub Actions and Modal are the two it uploads to directly."
 difficulty: "intermediate"
 timeToComplete: "10 minutes"
 tags: ["migrate", "reference", "cli", "secrets", "cloud"]
 commands: ["cloud run", "convert", "migrate", "platform push", "scan", "validate"]
-evnxVersion: "0.16.1"
+evnxVersion: "0.17.0"
 prerequisites:
   - getting-started/installation
   - getting-started/sync-basic
@@ -21,13 +21,14 @@ for, and **writes out the commands** that would load those variables into a clou
 secret manager or CI platform. You review them and run them.
 
 <Callout type="warning">
-**It does not upload — with one exception.** Eight of the nine destinations never
+**It does not upload — with two exceptions.** Eight of the ten destinations never
 contact the platform at all. They print `aws secretsmanager create-secret …`,
 `doppler secrets set …`, `heroku config:set …` and so on, for you to run under
 your own already-authenticated CLI.
 
-`github` is the exception: it encrypts each secret with the repository's
-public key and PUTs it to the GitHub REST API. That one really does transfer.
+`github` is one exception: it encrypts each secret with the repository's
+public key and PUTs it to the GitHub REST API. `modal` (**v0.17.0**) is the other: it runs your
+own `modal` command to create a Modal Secret. Those two really do transfer.
 
 This is a deliberate design, not a gap — see
 [Why it works this way](#why-it-works-this-way). Before v0.5.0 the summary line
@@ -81,7 +82,7 @@ Each destination knows its platform's syntax, quoting and naming rules. Azure, f
 </Step>
 
 <Step number={4} title="Prints them, and stops">
-Except `github`, which uploads. Nothing else leaves your machine.
+Except `github` and `modal`, which upload. Nothing else leaves your machine.
 </Step>
 
 ---
@@ -92,7 +93,8 @@ Except `github`, which uploads. Nothing else leaves your machine.
 evnx migrate [OPTIONS]
 ```
 
-Run it with no flags for an interactive picker. In a script, name the
+Run it with no flags for an interactive picker. With `--to`, evnx reads the env file without asking
+where from (**v0.17.0**; it asked at a terminal before). In a script, name the
 destination and what it needs:
 
 ```bash
@@ -129,6 +131,7 @@ The first line of the output names the file it read:
 | `doppler` | — | One `doppler secrets set` per variable | — | No |
 | `infisical` | — | One `infisical secrets set` per variable | — | No |
 | `railway` | — | One bulk `railway variable set` | — | No |
+| `modal` | — | **v0.17.0** — creates a Modal Secret through the `modal` command; `--print-only` prints a script instead | `[targets.modal]` or `--modal-secret`, and `modal setup` | **Yes** |
 
 "Needs" is what evnx cannot print a command without: it asks in a terminal, and
 otherwise exits `2` naming the flag. Where the column is empty the command falls
@@ -379,6 +382,36 @@ Railway requires an environment whenever a command names the project, so
 Leave all three out and the command is for a directory linked with `railway link`.
 Setting variables redeploys the service.
 
+### `modal`
+
+**v0.17.0.** `.evnx.toml` says which variables go to which Modal Secret:
+
+```toml
+[targets.modal]
+secret = "shop-api"
+include = ["HF_TOKEN", "LLM_KEY"]   # names or globs
+```
+
+```text
+$ evnx migrate --to modal
+✓ Loaded 3 secrets from .env
+· After filtering: 2 of 3 secrets remain.
+
+· Modal migration
+  ✓ shop-api: HF_TOKEN, LLM_KEY
+
+Summary:
+  ✓  2 uploaded
+
+Next steps:
+  1. Deploy, so new containers read it: `modal deploy <your app file>`. Running ones keep the old values.
+```
+
+evnx checks the variables first, as `evnx validate` would, and passes the values in a private
+temporary file, never on a command line. A Secret that is already in Modal stops the run with exit
+`4`. `--overwrite` replaces it, and Modal replaces it **whole**: a name you do not send now is gone
+from it. The full walk-through is [Send secrets to Modal](/guides/integrations/modal).
+
 ### `github`
 
 The only destination that transfers. It fetches the repository's public key,
@@ -605,6 +638,10 @@ With `--allow-collisions` the last value wins, and evnx says which on stderr:
 | `--railway-project` | `railway` | Railway project ID. Needs `--railway-environment` |
 | `--railway-environment` | `railway` | Railway environment, e.g. `production` |
 | `--railway-service` | `railway` | Railway service; default the linked one, or the project's only one |
+| `--modal-secret` | `modal` | The Secret to create. Default: every one under `[targets.modal]` |
+| `--modal-env` | `modal` | Modal environment. Default: `[targets.modal]`, then Modal's active one |
+| `--modal-profile` | `modal` | Profile in `~/.modal.toml` |
+| `--no-validate` | `modal` | Send without checking the variables first |
 
 Names are checked before anything is printed: a value that is not a valid name for
 its platform — `--heroku-app 'x;rm'`, `--repo notarepo` — is refused with exit `2`,
@@ -632,8 +669,9 @@ Patterns are case-sensitive. Multiple patterns are comma-separated.
 | Code | Meaning |
 |------|---------|
 | `0` | Completed — commands generated, or an upload finished |
-| `1` | `--to github` ran, and at least one upload failed (**v0.10.3+**) |
-| `4` | **v0.15.0** — a confirmation was needed, there is no terminal and no `--yes` (it was `2`) |
+| `1` | `--to github` ran, and at least one upload failed (**v0.10.3+**); or, for `modal`, the variables did not pass the check and nothing was sent |
+| `4` | **v0.15.0** — a confirmation was needed, there is no terminal and no `--yes` (it was `2`); or a Modal Secret exists and neither `--overwrite` nor `--skip-existing` was given |
+| `10` | **v0.17.0** — not signed in to Modal, or the token was rejected |
 | `2` | Did not run. Unknown destination, missing or empty source file, a filter that matched nothing, a missing or invalid name, names that collide, values a destination would misread, a flag the destination cannot honour, or an argument error |
 
 <Callout type="info">

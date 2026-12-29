@@ -3,13 +3,13 @@ section: "commands"
 order: 3
 title: "evnx sync"
 publishedAt: "2026-03-05"
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-29"
 excerpt: "Reference for evnx sync: keep .env and .env.example in step by name, gate CI with --check, and generate placeholders a template can safely carry."
 difficulty: "beginner"
 timeToComplete: "5 minutes"
 tags: ["sync", "reference", "cli", "env", "security"]
-commands: ["add custom", "align", "diff", "history", "init", "remove", "scan", "spec init", "sync"]
-evnxVersion: "0.16.1"
+commands: ["add custom", "align", "diff", "history", "init", "remove", "scan", "spec init", "spec set", "sync"]
+evnxVersion: "0.17.0"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -348,8 +348,25 @@ error: '--force' was removed from 'evnx sync' in 0.15.0; use '--yes'
 
 ## Placeholder rules
 
-Forward sync writes a placeholder for every value, chosen by the variable's name. The
-name is split into **whole words** at every character that is not a letter or digit, so
+Forward sync writes a placeholder for a value, chosen by the variable's name.
+
+**v0.17.0** — three kinds of value are copied as they are, because a teammate needs them:
+
+- a whole number of up to 12 digits (`JWT_EXPIRY_MINUTES=15`);
+- `true` or `false` (`SESSION_ONLY=false`);
+- any value the contract marks `secret = false`.
+
+The run names each one in its [`[AUDIT]` line](#actual-values-and-the-audit-line). These stay
+placeholders: a name the contract marks `secret = true`, a `DEBUG` switch, a number under a name
+with `PASSWORD`, `PASS`, `SECRET` or `PIN`, a name your template config answers for, and any value
+`evnx scan` would report.
+
+<Callout type="warning" title="A secret made only of digits">
+`GATE_CODE=482913` looks like a setting, so it is copied. Mark it in `.evnx.toml` first:
+`evnx spec set GATE_CODE secret=true --create`.
+</Callout>
+
+For every other value, the name is split into **whole words** at every character that is not a letter or digit, so
 `PORT` matches `DB_PORT` but not `SUPPORT_EMAIL`. The first rule that matches wins:
 
 | # | The name… | Placeholder |
@@ -358,11 +375,12 @@ name is split into **whole words** at every character that is not a letter or di
 | 2 | matches a `patterns` entry (template config) | that pattern's placeholder |
 | 3 | has a word `SECRET`, `KEY`, `TOKEN` or `APIKEY` | `YOUR_KEY_HERE` |
 | 4 | has a word `PASSWORD`, `PASSWD`, `PASS` or `PWD` | `YOUR_PASSWORD_HERE` |
-| 5 | has a word `URL`, `URI` or `DSN` | by the value's scheme (below), else `YOUR_URL_HERE` |
-| 6 | has a word `PORT` | `8000` |
-| 7 | has a word `DEBUG` | the value itself when it is `true`/`false`, `1`/`0`, `yes`/`no` or `on`/`off`; otherwise `true` |
-| 8 | has a word `HOST`, `SERVER` or `HOSTNAME` | `localhost` |
-| 9 | anything else | `default` from the template config, else `YOUR_VALUE_HERE` |
+| 5 | has a word `DEBUG` | `false`, always: a template is what a deployment copies |
+| 6 | has a word `URL`, `URI` or `DSN` | by the value's scheme (below); with no scheme, by a name such as `DATABASE`, `MYSQL`, `MONGO` or `REDIS`; else `YOUR_URL_HERE` |
+| 7 | has a word `EMAIL` | `you@example.com` |
+| 8 | has a word `PORT` (and the value is not a whole number) | `8000` |
+| 9 | has a word `HOST`, `SERVER` or `HOSTNAME` | `localhost` |
+| 10 | anything else | `default` from the template config, else `YOUR_VALUE_HERE` |
 
 A URL placeholder keeps the value's scheme, with `user` and `password` as credentials:
 
@@ -387,14 +405,17 @@ DATABASE_URL=postgres://user:password@localhost:5432/dbname
 MONGO_SRV_URL=mongodb+srv://user:password@cluster.example.net/dbname
 SENTRY_DSN=https://your-api-url-here.com
 WEIRD_URL=YOUR_URL_HERE
-DB_PORT=8000
-SUPPORT_EMAIL=YOUR_VALUE_HERE
+DB_PORT=5432
+SUPPORT_EMAIL=you@example.com
 DEBUG=false
 PASSPORT_ID=YOUR_VALUE_HERE
 GITHUB_TOKEN=YOUR_KEY_HERE
 ```
 
-`evnx add custom` writes the same placeholders. To change them for your project, write a
+**v0.17.0** — a `# NAME=` line in the template (an optional setting it lists without a value) is
+filled where it stands. Before, the name was added a second time at the end.
+
+`evnx add custom` writes the same placeholders for text values. To change them for your project, write a
 [template config](/guides/reference/sync-configuration).
 
 ---
@@ -517,7 +538,7 @@ template's:
 │   • ONLY_IN_SPEC  (required by [vars] in .evnx.toml)                         │
 └──────────────────────────────────────────────────────────────────────────────┘
 
-· Force mode: adding the template's values (placeholders where it has none), skipping prompts
+· --yes: adding the template's values (placeholders where it has none)
 ✓ Added 1 variable to .env
 ```
 
@@ -593,16 +614,10 @@ Each row is marked with one of two one-column symbols:
 | Symbol | Meaning |
 |--------|---------|
 | `·` | A placeholder sync generated |
-| `!` | A value written as it is: in reverse, the template's own value |
+| `!` | A value written as it is: a safe default from `.env` (**v0.17.0**), one from `allow_actual`, or in reverse the template's own value |
 
 A reverse preview that adds placeholders ends with
 `! Remember to replace placeholders with real values`.
-
-<Callout type="warning">
-In 0.10.12 a value written through `allow_actual` is shown with `·`, as if it were a
-placeholder, although the real value is what will be written. Read the value column,
-not only the symbol.
-</Callout>
 
 `--dry-run` exits `0` whatever it finds; the output is the product. To gate on drift,
 use `--check`.
@@ -667,12 +682,12 @@ Add to .env?:
 
 ### Actual values and the audit line
 
-A value from `.env` reaches the template only two ways: the interactive "actual values"
-choice, and `allow_actual` in a [template config](/guides/reference/sync-configuration#allow_actual).
+Apart from the [safe defaults](#placeholder-rules) above, a value from `.env` reaches the template
+only two ways: the interactive "actual values" choice, and `allow_actual` in a [template config](/guides/reference/sync-configuration#allow_actual).
 Both refuse credentials. The interactive choice writes them as placeholders and names
 them; `allow_actual` refuses the whole run, exit `2`, nothing written.
 
-The interactive choice, and since 0.11.0 `allow_actual` too, prints one line to
+Each of the three prints one line to
 **stderr**, with or without `--verbose`, and `-q` does not hide it:
 
 ```text

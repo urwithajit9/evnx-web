@@ -1,7 +1,182 @@
 {
   "_comment": "GENERATED — do not hand-edit. Run `pnpm changelog:sync` to refresh from the CLI's CHANGELOG.md.",
-  "latest": "0.16.1",
+  "latest": "0.17.0",
   "releases": [
+    {
+      "version": "0.17.0",
+      "date": "2026-12-28",
+      "summary": "New: Modal support, `evnx rename`, `evnx spec set` and `evnx set --generate`. Also every fix from a manual pass over `evnx init` (39 scenarios). A minor release because of the new commands, and because several defaults change; each is listed under **Changed**. There was no 0.16.2.",
+      "highlights": [
+        {
+          "type": "feature",
+          "text": "`evnx set NAME --generate[=BYTES]`"
+        },
+        {
+          "type": "feature",
+          "text": "`generate = \"hex\"`"
+        },
+        {
+          "type": "feature",
+          "text": "`evnx init --list-blueprints`"
+        },
+        {
+          "type": "feature",
+          "text": "`nextauth` and `jwt` components"
+        },
+        {
+          "type": "feature",
+          "text": "Deploy credentials as template comments:"
+        },
+        {
+          "type": "feature",
+          "text": "`init --json` / `add --json`:"
+        },
+        {
+          "type": "feature",
+          "text": "Adoption creates a template"
+        },
+        {
+          "type": "feature",
+          "text": "`--from-source`"
+        },
+        {
+          "type": "feature",
+          "text": "Architect:"
+        },
+        {
+          "type": "feature",
+          "text": "Ctrl+C during init"
+        },
+        {
+          "type": "feature",
+          "text": "`evnx spec set NAME field=value…`"
+        },
+        {
+          "type": "feature",
+          "text": "`evnx rename OLD NEW`"
+        },
+        {
+          "type": "feature",
+          "text": "Modal."
+        },
+        {
+          "type": "feature",
+          "text": "`evnx spec export --modal-required-keys`"
+        },
+        {
+          "type": "feature",
+          "text": "`evnx platform status --modal`"
+        },
+        {
+          "type": "feature",
+          "text": "`evnx doctor --modal`"
+        },
+        {
+          "type": "feature",
+          "text": "Scan rules"
+        },
+        {
+          "type": "improvement",
+          "text": "`spec init` and `init` read \"optional\" comments"
+        },
+        {
+          "type": "improvement",
+          "text": "The `huggingface` component writes `HF_TOKEN`"
+        },
+        {
+          "type": "improvement",
+          "text": "A folder without its own `.evnx.toml` gets one."
+        },
+        {
+          "type": "improvement",
+          "text": "`.gitignore`:"
+        },
+        {
+          "type": "improvement",
+          "text": "`init -C <dir>`"
+        },
+        {
+          "type": "improvement",
+          "text": "Answering No to replacing the template writes nothing"
+        },
+        {
+          "type": "improvement",
+          "text": "`--detect` with nothing detected writes nothing"
+        },
+        {
+          "type": "improvement",
+          "text": "`validate`:"
+        },
+        {
+          "type": "improvement",
+          "text": "Catalogue:"
+        },
+        {
+          "type": "improvement",
+          "text": "Template footer:"
+        },
+        {
+          "type": "improvement",
+          "text": "`--env-name X`"
+        },
+        {
+          "type": "improvement",
+          "text": "`evnx sync` copies safe defaults into the template:"
+        },
+        {
+          "type": "improvement",
+          "text": "`evnx migrate --to X`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx sync`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx set`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx remove`"
+        },
+        {
+          "type": "fix",
+          "text": "`init --from-source`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx add service \"\"`"
+        },
+        {
+          "type": "fix",
+          "text": "`cloud unlink` and `cloud link OTHER` drop `[cloud] file`."
+        },
+        {
+          "type": "fix",
+          "text": "`cloud push`:"
+        },
+        {
+          "type": "fix",
+          "text": "`vault create`"
+        },
+        {
+          "type": "fix",
+          "text": "`auth status` with an API token"
+        },
+        {
+          "type": "fix",
+          "text": "A locked account"
+        },
+        {
+          "type": "security",
+          "text": "`evnx add` protects an existing `.env`."
+        }
+      ],
+      "type": "minor",
+      "links": {
+        "github": "https://github.com/urwithajit9/evnx/compare/v0.16.1...v0.17.0"
+      }
+    },
     {
       "version": "0.16.1",
       "date": "2026-12-06",

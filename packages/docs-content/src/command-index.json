@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "evnx_version": "0.16.1",
+  "evnx_version": "0.17.0",
   "features": [
     "backup",
     "cloud",
@@ -52,6 +52,14 @@
         "rm"
       ],
       "guide": "/guides/commands/remove",
+      "guide_draft": false,
+      "subcommands": []
+    },
+    {
+      "name": "rename",
+      "about": "Rename a variable where it stands, keeping its value and comments",
+      "aliases": [],
+      "guide": "/guides/commands/rename",
       "guide_draft": false,
       "subcommands": []
     },
@@ -150,7 +158,7 @@
     },
     {
       "name": "migrate",
-      "about": "Move a .env into a secret manager: print the commands, or upload to GitHub",
+      "about": "Move a .env into a secret manager: print the commands, or upload to GitHub or Modal",
       "aliases": [],
       "guide": "/guides/commands/migrate",
       "guide_draft": false,
@@ -484,6 +492,10 @@
       "guide_draft": false,
       "subcommands": [
         {
+          "path": "platform status",
+          "about": "Say whether a Modal Secret holds what the env file has now"
+        },
+        {
           "path": "platform diff",
           "about": "Show what differs between a local .env and a Vercel environment"
         },
@@ -515,6 +527,14 @@
         {
           "path": "spec init",
           "about": "Generate a first contract from this project, or from named components"
+        },
+        {
+          "path": "spec set",
+          "about": "Change fields of one variable in the contract, and nothing else"
+        },
+        {
+          "path": "spec export",
+          "about": "Print the contract in a form another tool reads"
         },
         {
           "path": "spec check",

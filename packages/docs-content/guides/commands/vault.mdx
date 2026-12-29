@@ -8,7 +8,7 @@ excerpt: "Create, share and revoke encrypted vaults. Each vault gets its own 256
 difficulty: intermediate
 timeToComplete: "10 minutes"
 tags: ["cloud", "vault", "encryption", "key-management", "sharing", "rbac", "evnx"]
-commands: ["auth token create", "cloud history", "cloud link", "cloud pull", "cloud push", "org", "vault", "vault create", "vault delete", "vault leave", "vault list", "vault members", "vault rekey", "vault revoke", "vault role", "vault share"]
+commands: ["auth token create", "cloud history", "cloud pull", "cloud push", "org", "vault", "vault create", "vault delete", "vault leave", "vault list", "vault members", "vault rekey", "vault revoke", "vault role", "vault share"]
 evnxVersion: "0.16.1"
 prerequisites:
   - commands/auth
@@ -52,14 +52,10 @@ evnx vault create my-api --environment production
 ```text
   ✓ created my-api/production
 
-  Next:  evnx cloud push --vault my-api/production   (or bind this folder once with  evnx cloud link --vault my-api/production  and a bare  evnx cloud push  works)
+  Next:  evnx cloud push --vault my-api/production   (or bind this folder once with  evnx cloud link my-api/production  and a bare  evnx cloud push  works)
 ```
 
-<Callout type="warning" title="Type the link command without --vault">
-The hint in 0.16.1 writes `cloud link` with a `--vault` flag. `link` has no such flag, so the
-command as printed exits `2`. The vault is a plain argument:
-`evnx cloud link my-api/production`.
-</Callout>
+Before **v0.17.0** that hint printed `cloud link --vault …`, a flag `link` does not have.
 
 Two things are checked before anything is created (**v0.10.18+**):
 

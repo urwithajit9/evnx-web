@@ -190,9 +190,8 @@ Two limits protect an account, both per email address:
     Nothing was changed, and your vaults are untouched.
   ```
 
-  A wrong password exits `10`, and a locked account exits `14`. In 0.16.1 the closing
-  "No verdict" line of a locked account says "the server holds a newer version". That line
-  is wrong; the message above it is right.
+  A wrong password exits `10`, and a locked account exits `14`. **v0.17.0**: the closing
+  "No verdict" line of a locked account says so; 0.16.1 said "the server holds a newer version".
 
   A successful sign-in clears the count. An unknown address is refused exactly
   as a wrong password is, so the server never says which of the two was wrong.
