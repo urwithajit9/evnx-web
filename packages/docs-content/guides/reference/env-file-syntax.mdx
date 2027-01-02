@@ -3,7 +3,7 @@ section: "reference"
 order: 1
 title: ".env Syntax Reference"
 publishedAt: "2026-09-29"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Exactly what evnx accepts in a .env file: the four quoting forms, which escapes resolve where, multiline values, variable expansion, and what does not work."
 difficulty: "intermediate"
 timeToComplete: "15 minutes"
@@ -90,8 +90,49 @@ closing quote.
 ```bash
 PRIVATE_KEY="-----BEGIN PRIVATE KEY-----
 MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQ...
------END PRIVATE KEY-----"
+-----END PRIVATE KEY-----"   # a comment is fine here
 ```
+
+**v0.17.1** — three things follow from "ends at the matching closing quote":
+
+- **A comment after the closing quote works**, as above. 0.17.0 and earlier called it an unterminated
+  value, or read on into the variables below.
+- **A `"` inside a multiline `"…"` value is an error**, unless you write it `\"`. For JSON, use single
+  quotes around the whole value:
+
+  ```bash
+  GOOGLE_CREDS='{
+    "type": "service_account",
+    "project_id": "demo"
+  }'
+  ```
+
+- **A forgotten closing quote is reported where the value opened.** Here line 1 has no closing quote,
+  so its value runs to the next `"`, on line 3:
+
+  ```bash
+  CERT="-----BEGIN CERTIFICATE-----
+  MIIB
+  DATABASE_URL="postgres://u:p@db/app"
+  PORT=3000
+  ```
+
+  ```console
+  $ evnx parse
+     4  PORT
+  ✗ Line 1: Invalid format: the value opened here reaches a closing " on line 3, with other text after it (22 characters) — is a closing " missing above? To keep " inside the value, put single quotes around the whole value, or write \"
+  ```
+
+  Before, `DATABASE_URL` vanished from every command and nothing was reported.
+
+A key pasted with no quotes at all is one problem, named at its first line:
+
+```console
+$ evnx validate
+Error: Failed to parse ./.env: Invalid format at line 1: a key or certificate over several lines (to line 3) needs quotes around it: NAME="-----BEGIN …"
+```
+
+No message repeats text from your file: it gives the line, the kind of problem and a count.
 
 <Callout type="warning" title="Escapes changed in v0.6.0 — and this affects multiline values">
 Before v0.6.0, a **multiline** double-quoted value did not resolve escapes even though
@@ -438,7 +479,8 @@ Error: Failed to parse ./.env: Unterminated quoted string at line 1
 
 Worth knowing because the failure is reported at the line where the value **opened**,
 not where the file ran out. If a file fails to parse near the end, look for an
-unbalanced quote earlier.
+unbalanced quote earlier. When another `"` follows further down, the message is the longer one in
+[Multiline values](#multiline-values) (**v0.17.1**).
 
 <Callout type="info" title="`evnx doctor` reports this too, as of v0.6.0">
 Before v0.6.0 `doctor` and the parser disagreed: `doctor` flagged the continuation

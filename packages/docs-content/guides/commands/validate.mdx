@@ -3,7 +3,7 @@ title: "evnx validate"
 section: commands
 order: 4
 publishedAt: "2026-03-09"
-updatedAt: "2026-12-05"
+updatedAt: "2027-01-02"
 excerpt: "Reference for evnx validate: check .env against .env.example and the [vars] contract, catch missing, placeholder, weak and misformatted values, and fix what can be fixed."
 difficulty: beginner
 timeToComplete: "10 minutes"
@@ -166,6 +166,10 @@ Error: Failed to parse ./.env: 3 problems
 No verdict: evnx stopped at the error above. This is not a clean result.
 ```
 
+**v0.17.1**: a key or certificate pasted without quotes is one problem, not one for each of its lines,
+and a forgotten closing quote is named at the line that opened the value. See
+[Multiline values](/guides/reference/env-file-syntax#multiline-values).
+
 Before 0.12.0 only the first was named. A file with one problem prints exactly what it
 did before. The lines are named, never quoted, so a value cannot leak through the error.
 [`evnx parse`](/guides/commands/parse) lists the same problems and still shows the keys
@@ -182,7 +186,7 @@ The `evnx-validate` hook in the evnx repository runs
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-validate
 ```
@@ -472,6 +476,10 @@ as `NAME=value`, so a trailing comment on that line is not kept:
 
 **v0.17.0**: `--fix` also makes a value for a name whose contract entry has
 [`generate`](/guides/commands/spec#the-contract).
+
+**v0.17.1**: when a name is set twice, `--fix` repairs only the last line, the one in use. It no longer
+rewrites a `REPORT_…` value as if it were a port, or a value such as `todos` as if it were a
+placeholder.
 
 ### What it does, variable by variable
 

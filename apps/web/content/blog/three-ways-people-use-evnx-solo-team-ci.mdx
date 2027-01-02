@@ -321,7 +321,7 @@ once for each new version of a vault, with `EVNX_WATCH_VAULT` and `EVNX_WATCH_VE
 other `EVNX_*` variable. It cannot pull by itself: the command decides what to do, such as restart a
 service that then runs under `cloud run`.
 
-**Pin the version.** Set `EVNX_VERSION=0.16.1` for the install script in CI, and move the pin
+**Pin the version.** Set `EVNX_VERSION=0.17.1` for the install script in CI, and move the pin
 when the pipeline passes on the new one. A server that refuses an evnx as too old now says so
 and exits `11`, instead of failing with a vague error.
 

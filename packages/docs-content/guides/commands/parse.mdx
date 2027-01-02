@@ -3,13 +3,13 @@ title: "evnx parse"
 section: commands
 order: 20
 publishedAt: "2026-11-01"
-updatedAt: "2026-11-26"
+updatedAt: "2027-01-02"
 excerpt: "See exactly what evnx reads from a .env file, line by line: every key, whether its value is empty, a placeholder or a secret, and every problem in the file at once. Names only, unless you ask for values."
 difficulty: beginner
 timeToComplete: "5 minutes"
 tags: ["parse", "inspect", "keys", "json", "validate", "evnx"]
 commands: ["diff", "parse", "scan", "validate"]
-evnxVersion: "0.16.1"
+evnxVersion: "0.17.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -125,6 +125,16 @@ evnx parse --env-name broken
 It exits `1`. The problem messages name the line and never quote it, so a value on a
 broken line cannot leak through the error.
 
+**v0.17.1**: a quote you forgot to close no longer hides the lines below it without a word. The value
+runs to the next quote, and evnx says so:
+
+```text
+   4  PORT
+✗ Line 1: Invalid format: the value opened here reaches a closing " on line 3, with other text after it (22 characters) — is a closing " missing above? To keep " inside the value, put single quotes around the whole value, or write \"
+```
+
+See [Multiline values](/guides/reference/env-file-syntax#multiline-values).
+
 ---
 
 ## JSON output
@@ -135,7 +145,7 @@ evnx parse --format json
 
 ```json
 {
-  "run": { "tool": "evnx", "version": "0.16.1", "schema_version": 2, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
+  "run": { "tool": "evnx", "version": "0.17.1", "schema_version": 2, "ruleset": null, "features": ["backup", "cloud", "migrate", "net"] },
   "schema_version": 2,
   "file": "./.env",
   "entries": [

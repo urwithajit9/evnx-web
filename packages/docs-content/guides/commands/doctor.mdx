@@ -3,7 +3,7 @@ title: "evnx doctor"
 section: commands
 order: 4
 publishedAt: "2024-03-15"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Check the setup around your env files: ignored and untracked by git, valid dotenv, private permissions, a committed template, and the project around them. Repairs .gitignore and file modes with --fix; JSON for CI."
 difficulty: beginner
 timeToComplete: "8 minutes"
@@ -536,7 +536,7 @@ What it repairs:
 
 | Problem | Repair |
 |---|---|
-| an env file git does not ignore | adds `.env*`, `!.env*.example`, `!.env*.sample`, `!.env*.template` to evnx's block in `.gitignore`: the lines `evnx init` writes |
+| an env file git does not ignore | adds `.env`, `.env~`, `.env.*`, then `!.env*.example`, `!.env*.sample`, `!.env*.template` to evnx's block in `.gitignore`: the lines `evnx init` writes. **v0.17.1**: the exceptions always go after `.env.*`, because git uses the last line that matches |
 | a backup such as `.env.bak-20261120` that git does not ignore | **v0.16.0** — also adds `.env*.bak*` to that block. evnx's own `*.bak` entry is unchanged |
 | an env file or plaintext copy that others can read | `chmod 600`, never on the template. A symlinked file only when its target is inside the project; otherwise the `chmod` to run is printed. **v0.16.0**: on Windows, where doctor checks no modes, a backup copy gets an owner-only ACL |
 
@@ -568,7 +568,14 @@ committed, and **no file's contents are edited** other than `.gitignore`.
   ```
 
 - **A check that could not finish** — `No complete verdict: 1 check could not run.`
-  The JSON marks it with `"ran": false`.
+  The JSON marks it with `"ran": false`. **v0.17.1**: this includes git failing to answer, for example
+  with a damaged index. Before, doctor read that as "not tracked", a clean answer to a question
+  nobody had answered:
+
+  ```text
+    ✗  Validate .env file existence, security, and syntax
+       could not run: whether git tracks or ignores the env files was not checked: fatal: .git/index: index file smaller than expected
+  ```
 
 ```bash
 evnx doctor
@@ -631,7 +638,7 @@ Use the hook evnx ships:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-doctor
 ```

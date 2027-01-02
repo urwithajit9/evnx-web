@@ -1,0 +1,108 @@
+---
+title: "evnx 0.17.1: A Commit Hook That Never Ran, and Vercel Changes You Would Have Lost"
+publishedAt: "2027-01-02"
+excerpt: "With Husky, evnx's commit hook said it was installed and never ran. 0.17.1 fixes that, stops a push that would replace a teammate's change on Vercel, and reads multi-line values correctly. Here is what to do after you update."
+author: "ajit"
+category: "release"
+tags: ["release", "cli", "husky", "vercel", "scan", "evnx"]
+featured: false
+draft: false
+relatedSlugs:
+  - "evnx-0-17-0-modal-rename-generate"
+  - "evnx-vs-infisical-pre-commit-scan"
+  - "vercel-sync-part-1-what-the-api-said"
+---
+
+After 0.17.0 I went through the code looking for one kind of bug: evnx says `✓` and something is wrong.
+0.17.1 is what I found. It is mostly fixes, and the first one needs you to do something.
+
+<Callout type="warning" title="Do you use Husky? Install the hook again">
+Run `evnx scan hook install` once with 0.17.1, in each project. Until then your commits are not checked.
+</Callout>
+
+## The hook that never ran
+
+Husky tells git to look for hooks in `.husky/_`, a folder it generates, and runs *your* hooks from
+`.husky/`. evnx asked git where the hooks live, got `.husky/_`, and wrote the scan there. Husky never runs
+that file as your hook. evnx printed this, and every commit went through unchecked:
+
+```text
+✓ …/.husky/_/pre-commit runs `evnx scan --staged` before every commit
+```
+
+Now the scan goes in `.husky/pre-commit`, and the old block is removed:
+
+```text
+$ evnx scan hook install
+✓ removed the evnx block from /home/you/shop/.husky/_/pre-commit
+✓ /home/you/shop/.husky/pre-commit runs `evnx scan --staged` before every commit
+```
+
+Commit that file and your whole team has the check. Then look at what was committed in the meantime:
+
+```bash
+evnx scan --history --full
+```
+
+If you do not use Husky, install it again anyway. The check now runs before your own lines, so an early
+`exit 0` no longer skips it.
+
+## Your teammate's change on Vercel
+
+`evnx platform push` sends your `.env` to Vercel. If a teammate changed a variable there since your last
+pull, 0.17.0 stopped for an ordinary variable. For a Secret, a `pull` in between was enough to make it
+forget, and the next push put your old value back.
+
+Now evnx asks about each one:
+
+```text
+LOG_LEVEL (config) was changed on Vercel on 2027-01-01 at 10:05 UTC, after your last pull or push:
+> Stop, and send nothing
+  Leave it as it is on Vercel, and go on with the rest
+  Replace it with the value in .env.production
+```
+
+In CI there is nobody to ask, so it stops with exit `14`. You can decide in advance with
+`--on-conflict skip` or `--on-conflict overwrite`. `--yes` on its own never replaces someone else's change.
+
+There is one catch. evnx compares with a small record in your clone, and a CI job starts with a fresh clone.
+[Vercel variables with a team](/guides/use-cases/vercel-env-with-a-team) has a workflow that keeps the
+record, and shows what to do when someone rotates a Secret.
+
+## The quote you forgot to close
+
+```bash
+CERT="-----BEGIN CERTIFICATE-----
+MIIB
+DATABASE_URL="postgres://u:p@db/app"
+PORT=3000
+```
+
+Line 1 never closes its quote. 0.17.0 read the file without an error and `DATABASE_URL` was gone: inside
+`CERT`, as far as evnx could tell. Now it says where to look:
+
+```text
+$ evnx parse
+   4  PORT
+✗ Line 1: Invalid format: the value opened here reaches a closing " on line 3, with other text after it (22 characters) — is a closing " missing above? To keep " inside the value, put single quotes around the whole value, or write \"
+```
+
+A comment after the closing quote of a long value works too. And no message repeats text from your file,
+because a broken line is often a key pasted in a hurry.
+
+## Smaller fixes
+
+- `evnx scan` reads comments after a value. `REGION=eu-west-1 # old key AKIA…` is now found.
+- `evnx sync` no longer copies a number under a name such as `OTP`, `CVV` or `API_TOKEN` into the template.
+  If you ran `sync` with 0.17.0, look through `.env.example` once.
+- `evnx remove` and `evnx rename` stop when a line in the file cannot be read, instead of guessing.
+- `evnx cloud push` refuses a file outside the project, even when the repository's `.evnx.toml` names one.
+- Commands evnx prints for you to copy keep the file, folder and project of the run that printed them.
+
+The full list is in the [changelog](/changelog), and [Upgrading to 0.17.1](/guides/reference/upgrading-to-0-17-1)
+says what to check in scripts and CI.
+
+## Updating
+
+`evnx update` prints the command for the way you installed it. In CI, move the pin to `EVNX_VERSION=0.17.1`,
+and in `.pre-commit-config.yaml` to `rev: v0.17.1`. Then run `evnx scan hook install`.

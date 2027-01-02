@@ -3,7 +3,7 @@ section: "commands"
 order: 4
 title: "evnx template"
 publishedAt: "2026-03-11"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Reference documentation for the evnx template command: generate configuration files from templates with variable substitution and filters."
 difficulty: "intermediate"
 timeToComplete: "10 minutes"
@@ -714,6 +714,11 @@ Error: Failed to parse environment file: .env.production: Invalid format at line
 **Solution**: Create the file, point `--env` at the right one, or fix the line named.
 Each line is `KEY=value` (spaces around `=` are accepted), `#` starts a comment, and a
 value with spaces can be quoted: `KEY="value with spaces"`.
+
+### A crash on accented letters
+
+Before **v0.17.1**, a template with a letter such as `é` or `ü` beside a placeholder could stop the
+command with a crash. Update evnx; the template is fine as it is.
 
 ### "has no value in .env" error
 

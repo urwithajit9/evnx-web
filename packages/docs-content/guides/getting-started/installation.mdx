@@ -3,7 +3,7 @@ title: "Installing evnx"
 section: getting-started
 order: 1
 publishedAt: "2024-03-15"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Get evnx running on macOS, Linux, or Windows in under two minutes. Includes pre-commit hook setup."
 difficulty: beginner
 timeToComplete: "2 minutes"
@@ -46,7 +46,7 @@ The script:
 Pin a version, or choose the folder:
 
 ```bash
-curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
+curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.17.1 bash
 curl -fsSL https://evnx.dev/install.sh | EVNX_INSTALL_DIR="$HOME/bin" bash
 ```
 
@@ -151,7 +151,7 @@ writes into a mounted directory.
 Pin a version rather than tracking `latest` in a pipeline:
 
 ```bash
-docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 scan
+docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.17.1 scan
 ```
 
 In GitHub Actions the container form usually reads better than an install step:
@@ -159,7 +159,7 @@ In GitHub Actions the container form usually reads better than an install step:
 ```yaml
 - name: Scan for secrets
   run: |
-    docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
+    docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.17.1 \
       scan --severity high
 ```
 
@@ -343,7 +343,7 @@ Use the hooks evnx ships. Add to your `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-scan-installed   # secrets in the files being committed (the evnx on PATH)
       - id: evnx-doctor           # .gitignore, permissions, .env syntax
@@ -392,7 +392,8 @@ evnx is not on `PATH`. `git config hooks.evnx-scan false` turns it off, and
 [Staged scans and the pre-commit hook](/guides/commands/scan#staged-scans-and-the-pre-commit-hook).
 
 <Callout type="warning" title="Team setup">
-`.git/hooks/` is not committed, so each developer runs `evnx scan hook install` once. The
+`.git/hooks/` is not committed, so each developer runs `evnx scan hook install` once. With
+[Husky](/guides/commands/scan#husky), evnx writes `.husky/pre-commit`, which is committed (**v0.17.1**). The
 `.pre-commit-config.yaml` approach is committed to the repo, so every developer gets the
 hook when they run `pre-commit install`.
 </Callout>

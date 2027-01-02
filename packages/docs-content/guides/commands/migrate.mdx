@@ -3,7 +3,7 @@ section: "commands"
 order: 6
 title: "evnx migrate"
 publishedAt: "2026-03-05"
-updatedAt: "2026-12-29"
+updatedAt: "2027-01-02"
 excerpt: "Generate the commands that move your .env into a cloud secret manager. evnx writes them out; you run them. GitHub Actions and Modal are the two it uploads to directly."
 difficulty: "intermediate"
 timeToComplete: "10 minutes"
@@ -431,7 +431,7 @@ evnx migrate --to github --repo owner/repo
 - **Unattended:** `--yes` skips "Proceed with migration?". Without a terminal and
   without `--yes`, evnx stops before contacting GitHub.
 - **Secrets that already exist:** `--skip-existing` leaves them, `--overwrite`
-  replaces them. `--yes` never answers "overwrite?" — with neither flag, an
+  replaces them. Giving both is an error, exit `2` (**v0.17.1**; it was accepted before). `--yes` never answers "overwrite?" — with neither flag, an
   existing secret is an error and nothing is uploaded. **v0.16.1**: that run, and one
   stopped because GitHub listed too many secrets, end with "evnx stopped before making
   changes" instead of "No verdict". evnx reads every page of
@@ -671,7 +671,7 @@ Patterns are case-sensitive. Multiple patterns are comma-separated.
 | `0` | Completed — commands generated, or an upload finished |
 | `1` | `--to github` ran, and at least one upload failed (**v0.10.3+**); or, for `modal`, the variables did not pass the check and nothing was sent |
 | `4` | **v0.15.0** — a confirmation was needed, there is no terminal and no `--yes` (it was `2`); or a Modal Secret exists and neither `--overwrite` nor `--skip-existing` was given |
-| `10` | **v0.17.0** — not signed in to Modal, or the token was rejected |
+| `10` | **v0.17.0** — not signed in to Modal, or the token was rejected. **v0.17.1** — also when GitHub rejects the token |
 | `2` | Did not run. Unknown destination, missing or empty source file, a filter that matched nothing, a missing or invalid name, names that collide, values a destination would misread, a flag the destination cannot honour, or an argument error |
 
 <Callout type="info">

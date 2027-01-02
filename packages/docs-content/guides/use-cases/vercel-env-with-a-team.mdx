@@ -1,0 +1,279 @@
+---
+title: "Vercel variables with a team"
+section: use-cases
+order: 28
+publishedAt: "2027-01-02"
+updatedAt: "2027-01-02"
+excerpt: "Two people and a CI job change the same Vercel project's environment variables. Use evnx platform push and pull so nobody replaces a teammate's change by accident, and see what to do when a Secret was rotated."
+difficulty: intermediate
+timeToComplete: "15 minutes"
+tags: ["vercel", "team", "ci", "github-actions", "secrets", "evnx"]
+commands: ["platform", "platform diff", "platform pull", "platform push", "set"]
+evnxVersion: "0.17.1"
+prerequisites:
+  - getting-started/installation
+  - commands/platform
+draft: false
+---
+
+Ana and Ben work on the same Vercel project. Ana changes `LOG_LEVEL` in the morning. In the afternoon Ben
+pushes his own file, which still has the old value, and Ana's change is gone. Nobody gets an error.
+
+This guide sets up `evnx platform` so that Ben is told instead. It needs evnx **0.17.1** or later. The
+output is from real runs of evnx 0.17.1 against a local stand-in for Vercel's API; values are fake.
+
+<Callout type="info" title="Who this is for">
+Teams that keep their values **in Vercel**. If you want one encrypted copy that is not tied to a host, see
+[Sharing a vault with a teammate](/guides/use-cases/sharing-a-vault-with-a-teammate).
+</Callout>
+
+---
+
+## Before you start
+
+Each person needs their own Vercel token, and the project linked once per clone:
+
+```bash
+export VERCEL_TOKEN="$(cat ~/.vercel-token)"
+vercel link                                   # writes .vercel/project.json
+```
+
+Keep these out of git. `.evnx/platform/` is a small record evnx keeps on **your** machine: for each
+variable its id, type and the time Vercel last changed it. It holds no values.
+
+```gitignore
+.env
+.env.*
+!.env.example
+*.bak
+.evnx/platform/
+```
+
+Two words used below. A **Config** is a value Vercel can show again. A **Secret** is write-only: nobody,
+evnx included, can read it back.
+
+---
+
+## 1. Ana puts the project on Vercel
+
+```text
+$ evnx platform push --to vercel --target production
+Vercel  shop  production        local  .env.production
+  + API_URL         config  create
+  + LOG_LEVEL       config  create
+  + DATABASE_URL    secret  create
+  + SESSION_SECRET  secret  create
+4 create · values never shown
+  ✓ created 4 variables
+  ✓ recorded .evnx/platform/vercel.json (ids only, no values)
+```
+
+It shows the plan and asks before it sends anything.
+
+---
+
+## 2. Ben joins
+
+Ben has no `.env.production` yet, so he names the file. Without `--env`, the first pull would write
+production values into plain `.env`:
+
+```bash
+evnx platform pull --to vercel --target production --env .env.production
+```
+
+```text
+  + API_URL         config  add
+  + LOG_LEVEL       config  add
+  ! DATABASE_URL    secret  written empty (secret: write-only on Vercel)
+  ! SESSION_SECRET  secret  written empty (secret: write-only on Vercel)
+2 add · 2 written empty · values never shown
+  Written empty (write-only on Vercel, so evnx cannot fetch the value): DATABASE_URL, SESSION_SECRET
+```
+
+The two Secrets come from Ana, through your password manager. Ben types them in, so they are not in his
+shell history:
+
+```bash
+evnx set DATABASE_URL --env-name production
+evnx set SESSION_SECRET --env-name production
+```
+
+If Ben never changes production Secrets, he can leave them empty. `push` never sends an empty value.
+
+---
+
+## 3. Everyday changes
+
+Three habits cover almost everything.
+
+**Pull first.** It takes what others changed.
+
+**Look before you pull if you have unsent changes.** `pull` replaces the Config values in your file with
+Vercel's, yours included. `evnx platform diff --to vercel --target production` lists what differs. If you
+pulled too soon, `evnx undo .env.production` puts your file back.
+
+**Push with `--only-new`.** A plain `push` sends every Secret again, because evnx cannot read one back to
+see whether it changed. Vercel then marks them all as changed, and every teammate's next push stops to ask
+about them. `--only-new` leaves existing Secrets alone and still updates Config:
+
+```text
+$ evnx set LOG_LEVEL=debug --env-name production
+$ evnx platform push --to vercel --target production --only-new
+Vercel  shop  production        local  .env.production
+  = API_URL         config  unchanged
+  ~ LOG_LEVEL       config  update  (value differs)
+  = DATABASE_URL    secret  skipped  (secret: --only-new leaves existing secrets alone)
+  = SESSION_SECRET  secret  skipped  (secret: --only-new leaves existing secrets alone)
+1 update · 1 unchanged · 2 skipped · values never shown
+```
+
+### When you both changed the same variable
+
+Ben's file still has an older `LOG_LEVEL` with his own edit. His push asks:
+
+```text
+LOG_LEVEL (config) was changed on Vercel on 2027-01-01 at 10:05 UTC, after your last pull or push:
+> Stop, and send nothing
+  Leave it as it is on Vercel, and go on with the rest
+  Replace it with the value in .env.production
+```
+
+| Answer | When |
+|---|---|
+| **Stop** | You did not expect this. Ask Ana, or pull and look |
+| **Leave it** | Ana's value is right, and you want your other changes sent now |
+| **Replace it** | You have agreed that your value wins |
+
+---
+
+## 4. Push from CI
+
+A CI job has nobody to ask, so it stops with exit `14` and sends nothing. That only works if the job
+**remembers the last push**, and a fresh checkout does not. Without `.evnx/platform/vercel.json`, `push`
+prints a warning and goes ahead:
+
+```text
+warning: no .evnx/platform/vercel.json yet, so a change made on Vercel since your last pull cannot be detected. `evnx platform pull --to vercel` records it.
+```
+
+So the workflow keeps that folder between runs. Put the whole `.env.production` in a repository secret named
+`ENV_PRODUCTION`, and add `VERCEL_TOKEN`, `VERCEL_PROJECT_ID` and, for a team project, `VERCEL_ORG_ID`:
+
+```yaml
+name: vercel env
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency: vercel-env-production    # one push at a time
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install evnx
+        run: |
+          curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.17.1 bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Bring back the record of the last push
+        uses: actions/cache@v4
+        with:
+          path: .evnx/platform
+          key: evnx-vercel-${{ github.run_id }}
+          restore-keys: evnx-vercel-
+
+      - name: Write .env.production
+        run: |
+          umask 077
+          printf '%s\n' "$ENV_PRODUCTION" > .env.production
+        env:
+          ENV_PRODUCTION: ${{ secrets.ENV_PRODUCTION }}
+
+      - name: No record? Go on only if nothing differs
+        run: |
+          if [ ! -f .evnx/platform/vercel.json ]; then
+            evnx platform diff --to vercel --target production
+            evnx platform pull --to vercel --target production --yes
+          fi
+
+      - name: Push
+        run: evnx platform push --to vercel --target production --only-new --yes
+```
+
+- **The cache** holds ids, types and times, never values. Each run saves a new copy, and only when the job
+  passes, so a stopped push is not remembered as done.
+- **The "No record?" step** covers the first run, and a cache GitHub has dropped (it removes one that has
+  not been used for a week). `diff` exits `1` when anything differs, which stops the job. Push once from
+  your machine, then run the job again.
+- **`--yes`** answers "go ahead with this plan?". It never answers for a variable someone else changed.
+
+When somebody edits a variable in the dashboard, the next run says so and fails:
+
+```text
+Error: this variable changed on Vercel since the last pull or push: LOG_LEVEL.
+  Nothing was written. …
+
+No verdict: Vercel holds a newer value. This is not a clean result.
+```
+
+A push from a teammate's laptop counts as a change too. To clear it, bring `ENV_PRODUCTION` in line with
+Vercel, delete the saved `evnx-vercel-` caches (repository → Actions → Caches), and run the job again.
+
+**If a deploy must not wait**, add `--on-conflict skip` to the push. It leaves the changed variable alone,
+sends the rest, warns, and exits `0`. Someone has to read that warning.
+
+<Callout type="warning" title="Do not use --on-conflict overwrite in CI">
+It makes the job replace whatever a person changed, every time. Keep it for one push, by hand, after you
+have agreed on the value.
+</Callout>
+
+---
+
+## 5. Rotate a Secret
+
+Ana makes a new `SESSION_SECRET`. This is the one time to push without `--only-new`:
+
+```bash
+evnx platform pull --to vercel --target production
+evnx set SESSION_SECRET --generate --env-name production
+evnx platform push --to vercel --target production
+```
+
+Then she tells the team, because their files now have the old value. Ben's next `pull` says it too:
+
+```text
+warning: changed on Vercel, and not fetched (write-only): DATABASE_URL, SESSION_SECRET. `evnx platform push` will stop on them.
+```
+
+`DATABASE_URL` is listed because the full push sent it again, with the same value. Ben gets the new
+`SESSION_SECRET` from Ana, puts it in his file, and keeps pushing with `--only-new`, which does not stop
+on Secrets it is not going to send. When he does need a full push, he confirms with
+`--on-conflict overwrite`.
+
+Update `ENV_PRODUCTION` in the repository too.
+
+---
+
+## Quick answers
+
+| You see | Do this |
+|---|---|
+| Exit `14`, a Config is named | `diff`, then `pull`, make your edit again, push |
+| Exit `14`, a Secret is named | Get the value from whoever changed it, put it in your file, push with `--on-conflict overwrite` |
+| `no .evnx/platform/vercel.json yet` | `pull` once before you push. In CI, keep the folder between runs |
+| `written empty` after a pull | The value is a Secret. Fill it in if you need to push it |
+| Your edit is gone after a pull | `evnx undo .env.production` |
+
+## See also
+
+- [evnx platform](/guides/commands/platform): every flag and exit code
+- [Team collaboration](/guides/use-cases/team-collaboration): the template and the contract, whatever the host
+- [evnx in GitHub Actions](/guides/integrations/github-actions): scan pull requests for secrets

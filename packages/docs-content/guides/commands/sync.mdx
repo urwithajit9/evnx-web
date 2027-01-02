@@ -3,7 +3,7 @@ section: "commands"
 order: 3
 title: "evnx sync"
 publishedAt: "2026-03-05"
-updatedAt: "2026-12-29"
+updatedAt: "2027-01-02"
 excerpt: "Reference for evnx sync: keep .env and .env.example in step by name, gate CI with --check, and generate placeholders a template can safely carry."
 difficulty: "beginner"
 timeToComplete: "5 minutes"
@@ -357,9 +357,16 @@ Forward sync writes a placeholder for a value, chosen by the variable's name.
 - any value the contract marks `secret = false`.
 
 The run names each one in its [`[AUDIT]` line](#actual-values-and-the-audit-line). These stay
-placeholders: a name the contract marks `secret = true`, a `DEBUG` switch, a number under a name
-with `PASSWORD`, `PASS`, `SECRET` or `PIN`, a name your template config answers for, and any value
-`evnx scan` would report.
+placeholders: a name the contract marks `secret = true`, a `DEBUG` switch, a number under a
+secret-looking name, a name your template config answers for, and any value `evnx scan` would report.
+
+**v0.17.1** — more names count as secret-looking: `TOKEN`, `OTP`, `CVV`, `CVC` and `SSN` join `PASSWORD`,
+`PASS`, `SECRET` and `PIN`. A length of time is still a setting, so `REFRESH_TOKEN_EXPIRY_DAYS=30` is
+copied. If you ran 0.17.0, check what it wrote: `evnx sync` does not change a value already in the
+template.
+
+A value that uses `${NAME}` is copied as you wrote it. 0.17.0 wrote the expanded value, so a value that
+built on a private one could carry it into the template.
 
 <Callout type="warning" title="A secret made only of digits">
 `GATE_CODE=482913` looks like a setting, so it is copied. Mark it in `.evnx.toml` first:
@@ -581,7 +588,7 @@ one-line comment above a removed name goes with it.
   environment file is empty, or one has a line evnx cannot read (a name could hide behind
   it).
 - **Run twice at once:** two `remove` or `sync --prune` runs on the same file cannot undo
-  each other. A run takes a lock file beside each file it writes (`.evnx-<name>.lock`); the
+  each other. **v0.17.1**: the same holds for `add`, `sync` and `validate --fix`, as it did for `set`. A run takes a lock file beside each file it writes (`.evnx-<name>.lock`); the
   second stops at once with exit `2`, `another evnx (process N) is changing .env`, and changes
   nothing. A lock left by a crashed run is taken over.
 - It is a mode of its own, and clap refuses `--prune` together with `--check`, `--format`,

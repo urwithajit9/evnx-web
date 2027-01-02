@@ -3,7 +3,7 @@ title: "evnx align"
 section: commands
 order: 22
 publishedAt: "2026-11-19"
-updatedAt: "2026-12-05"
+updatedAt: "2027-01-02"
 excerpt: "Reference for evnx align: give every .env the sections, comments and key order of your template, keep each file's values byte for byte, and gate CI on drift with --check."
 difficulty: beginner
 timeToComplete: "5 minutes"
@@ -375,7 +375,7 @@ and fails the commit when `.env` is out of the template's order. Run `evnx align
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-align
 ```
@@ -439,6 +439,8 @@ Error: nothing was aligned and no file was written:
 Error: nothing was aligned and no file was written:
   ./.env: aligning would put HOST below URL, whose value uses ${HOST}, so URL could no longer be read; put HOST above URL in the template, or write the value without it
 ```
+
+**v0.17.1**: a move that would only *change* such a value, not break it, is refused the same way.
 
 ### A read-only file
 

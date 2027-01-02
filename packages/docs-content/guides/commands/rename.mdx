@@ -3,13 +3,13 @@ section: "commands"
 order: 3
 title: "evnx rename"
 publishedAt: "2026-12-29"
-updatedAt: "2026-12-29"
+updatedAt: "2027-01-02"
 excerpt: "Reference for evnx rename: change a variable's name in .env, or in every env file, the template and the contract, and keep its value and comments."
 difficulty: "beginner"
 timeToComplete: "3 minutes"
 tags: ["rename", "reference", "cli", "environment-variables"]
-commands: ["rename", "undo"]
-evnxVersion: "0.17.0"
+commands: ["rename", "undo", "validate"]
+evnxVersion: "0.17.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -74,10 +74,12 @@ $ evnx rename DB_URL DATABASE_URL --all --code --yes
 ✓ ./.env.example     DB_URL → DATABASE_URL   undo: evnx undo .env.example
 ✓ .evnx.toml         DB_URL → DATABASE_URL   undo: evnx undo .evnx.toml
   Source that still says DB_URL (evnx does not edit code):
+    .evnx.toml.bak:1
     db.js:1
 ```
 
-In `.env`, the comment is still there and the reference followed:
+`.evnx.toml.bak` is the copy evnx just made, so leave it; `db.js` is yours to change. In `.env`, the
+comment is still there and the reference followed:
 
 ```text
 # main database
@@ -127,6 +129,29 @@ change.
 
 ---
 
+## When evnx refuses
+
+**v0.17.1** — a name that starts with a digit is refused, because a shell cannot use it:
+
+```console
+$ evnx rename DB_URL 2FA --yes
+Error: '2FA' starts with a digit, so a shell cannot use it. Start it with a letter or _
+```
+
+So is a file with a line evnx cannot read. The old name could be on that line:
+
+```console
+$ evnx rename DB_URL DATABASE_URL --yes
+Error: ./.env has a line evnx cannot read, so a name could be hidden behind it and nothing was changed:
+  Line 4: Invalid format: missing '=' separator
+  Fix it first; `evnx validate` lists every problem.
+```
+
+With `--all`, a `.env.staging` that is a link to another file is changed too, through the link. Before
+0.17.1 it was skipped without a word.
+
+---
+
 ## Undo
 
 Each file is copied to `.bak` before it changes, and the output gives the command that puts
@@ -145,7 +170,7 @@ The copy holds the same secrets as the file, so keep `*.bak` out of git.
 | Code | Meaning |
 |------|---------|
 | `0` | Renamed, or a dry run |
-| `2` | Refused or could not run: `OLD` is not there, or `NEW` already is |
+| `2` | Refused or could not run: `OLD` is not there, `NEW` already is or is not a usable name, or a file has a line evnx cannot read |
 | `4` | You answered no, or there is no terminal to ask on and no `--yes` |
 | `141` | Output closed early (broken pipe) |
 

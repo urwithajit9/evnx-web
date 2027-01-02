@@ -3,7 +3,7 @@ section: "commands"
 order: 1
 title: "evnx init"
 publishedAt: "2026-03-05"
-updatedAt: "2026-12-29"
+updatedAt: "2027-01-02"
 excerpt: "Reference documentation for the evnx init command: modes, options, and project setup."
 difficulty: "beginner"
 timeToComplete: "3 minutes"
@@ -503,7 +503,7 @@ evnx init --from-source
 | File | Purpose | Overwrite behavior |
 |------|---------|-------------------|
 | `.env.example` | Team template with placeholders + docs | The project's template is `[defaults] example` from `.evnx.toml` if set, else whichever of `.env.example`, `.env.sample` or `.env.template` exists. `--yes` alone **keeps** it. `--with` / `--blueprint` over it is **refused** (`--force` replaces it). Interactively you are asked; if you keep yours, init offers to create `.env` from it |
-| `.env` | Local secrets (gitignored), mode `0600` | Created from the template if missing, with the template's comment lines (**v0.16.1**; an older `init` wrote `# (required - must be set)` lines of its own), so a new project passes `evnx align --check`. With a stack, names it lacks are appended (`✓ Added 5 variables to .env; the values already there are kept`). **Never** overwritten, even with `--force` |
+| `.env` | Local secrets (gitignored), mode `0600` | Created from the template if missing, with the template's comment lines (**v0.16.1**; an older `init` wrote `# (required - must be set)` lines of its own), so a new project passes `evnx align --check`. With a stack, names it lacks are appended (`✓ Added 5 variables to .env; the values already there are kept`), and **v0.17.1** the file as it was is kept as `.env.bak` first: `evnx undo .env` puts it back. **Never** overwritten, even with `--force` |
 | `.gitignore` | Appends `.env`, `.env~` and `.env.*` with the template family exempted | Appends if missing |
 | `.evnx.toml` | The variable contract, **v0.10.16+** | Created on every run (unless `--no-contract`): the variables init set up go into `[vars]` (`✓ 4 names from .env.example → .evnx.toml (1 secret, 3 with a format)`), or an empty `[vars]` for blank files, so that `evnx add` records into it. **v0.16.1**: each table lists the fields it does not set as commented [suggestions](/guides/commands/spec#field-suggestions) (off with `[spec] hints = false`). Commit it with `.env.example` |
 

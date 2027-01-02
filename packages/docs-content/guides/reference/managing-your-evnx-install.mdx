@@ -137,16 +137,16 @@ It supports Linux (x86_64 and arm64, glibc or musl, detected for you) and macOS
 refuses to continue if the checksum is missing or wrong.
 
 ```bash
-curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
+curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.17.1 bash
 ```
 
 | Variable | Effect |
 |---|---|
-| `EVNX_VERSION=0.16.1` | Install this release instead of the latest |
+| `EVNX_VERSION=0.17.1` | Install this release instead of the latest |
 | `EVNX_INSTALL_DIR=/opt/bin` | Install into this folder. Only then is `sudo` used, when the folder is not writable |
 | `EVNX_MODIFY_PATH=1` | When the folder is not on `PATH`, add the `PATH` line to your shell profile without asking |
 
-The script reports the file it installed (`✓ Installed evnx 0.16.1 to …`), not whichever
+The script reports the file it installed (`✓ Installed evnx 0.17.1 to …`), not whichever
 `evnx` is first on `PATH`, and names another copy that runs ahead of it, with the command
 that removes it. It never replaces a copy that Homebrew, npm or pip owns: it stops and
 prints that manager's upgrade command. It also writes `install-receipt.json` beside evnx's
@@ -310,7 +310,7 @@ straight past them, which is harmless: each later release contains their fixes.
 ### Docker
 
 ```bash
-docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 scan
+docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.17.1 scan
 ```
 
 There is nothing to uninstall but the image. **Pin a version tag** in anything

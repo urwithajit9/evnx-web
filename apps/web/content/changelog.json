@@ -1,7 +1,50 @@
 {
   "_comment": "GENERATED — do not hand-edit. Run `pnpm changelog:sync` to refresh from the CLI's CHANGELOG.md.",
-  "latest": "0.17.0",
+  "latest": "0.17.1",
   "releases": [
+    {
+      "version": "0.17.1",
+      "date": "2027-01-01",
+      "summary": "Fixes from a code review: how multi-line values are read, the scan hook, and commands printed to copy. A patch, because it is fixes plus one opt-in flag. A few cases that used to go wrong quietly now stop or ask; they are listed under **Changed**, and under **Added** for `platform push`.",
+      "highlights": [
+        {
+          "type": "feature",
+          "text": "`evnx auth --help`"
+        },
+        {
+          "type": "feature",
+          "text": "`evnx platform push --on-conflict stop|skip|overwrite`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx rename`"
+        },
+        {
+          "type": "fix",
+          "text": "A multi-line quoted value ends at its closing quote."
+        },
+        {
+          "type": "fix",
+          "text": "Parse errors no longer repeat text from the file"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan`"
+        },
+        {
+          "type": "fix",
+          "text": "`evnx scan hook install`"
+        },
+        {
+          "type": "fix",
+          "text": "Commands evnx prints to copy"
+        }
+      ],
+      "type": "patch",
+      "links": {
+        "github": "https://github.com/urwithajit9/evnx/compare/v0.17.0...v0.17.1"
+      }
+    },
     {
       "version": "0.17.0",
       "date": "2026-12-28",

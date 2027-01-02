@@ -52,6 +52,7 @@ evnx auth delete-account
 
 You are shown the account, asked to type its email address back, and — if you
 have two-factor authentication enabled — asked for a 2FA code or a recovery code.
+An address that does not match stops the command with exit `4`, and nothing is deleted (**v0.17.1**).
 
 ```
   This deletes your evnx account.

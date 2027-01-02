@@ -3,7 +3,7 @@ section: "use-cases"
 order: 2
 title: "Team Collaboration with evnx sync"
 publishedAt: "2026-03-06"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Real-world patterns for using evnx sync with multiple developers: adding a variable, onboarding, merges, review, and the CI and pre-commit checks."
 difficulty: "intermediate"
 timeToComplete: "15 minutes"
@@ -374,7 +374,7 @@ declares every name in your `.env`:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-sync
 ```
@@ -473,6 +473,7 @@ to add, step 3 says `.env.example is up to date` and exits `0`.
 
 ## Related guides
 
+- [Vercel variables with a team](/guides/use-cases/vercel-env-with-a-team): when the values live in a Vercel project
 - [CI/CD Integration](/guides/integrations/ci-cd-sync): automate these checks
 - [Security Best Practices](/guides/reference/concepts-security-model): protect team secrets
 - [Configuration Reference](/guides/reference/sync-configuration): placeholder patterns and `allow_actual`

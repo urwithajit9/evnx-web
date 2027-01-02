@@ -3,7 +3,7 @@ title: "evnx on Windows"
 section: getting-started
 order: 1.7
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Install evnx on Windows with winget, Scoop, npm, pipx or uv, then use it from PowerShell: quoting, setting variables, evnx run, git hooks, CRLF and UTF-16 files, file permissions and PATH problems."
 difficulty: beginner
 timeToComplete: "15 minutes"
@@ -226,7 +226,8 @@ elif ! command -v evnx >/dev/null 2>&1; then
   echo "  Install it (https://evnx.dev/install.sh), or commit with git commit --no-verify" >&2
   exit 1
 else
-  evnx scan --staged
+  evnx_status=0
+  evnx scan --staged || evnx_status=$?
   …
 fi
 # <<< evnx scan <<<
