@@ -3,7 +3,7 @@ section: "commands"
 order: 3
 title: "evnx remove"
 publishedAt: "2026-11-08"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Reference for evnx remove: take a variable out of .env, and optionally the template and the contract, with a preview, a backup and a clear exit code."
 difficulty: "beginner"
 timeToComplete: "3 minutes"
@@ -337,6 +337,8 @@ evnx remove --check OLD_TOKEN --json
 - A name assigned more than once loses every assignment, each line reported.
 - The one-line description that `add` and `init` write above a variable goes with
   it. Group headers and longer comment blocks stay.
+- **v0.17.1**: a file with a line evnx cannot read stops the run with exit `2`, and nothing is changed: the
+  name could be on that line. `--all` also covers a `.env.<name>` that is a link, and writes through it.
 - Every file is planned and checked before any is written. A file that changed
   while the command ran is not overwritten, and a failure part-way puts back the
   files already changed and names them.

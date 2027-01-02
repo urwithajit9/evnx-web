@@ -3,12 +3,12 @@ title: "GitHub Actions"
 section: integrations
 order: 1
 publishedAt: "2024-03-15"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Run evnx scan and validate in your GitHub Actions CI pipeline. Block PRs on secret detection, upload SARIF to the Security tab, and annotate pull request diffs."
 difficulty: beginner
 timeToComplete: "15 minutes"
 tags: ["github-actions", "ci-cd", "sarif", "security", "pull-requests"]
-commands: ["scan", "validate"]
+commands: ["scan", "spec init", "validate"]
 evnxVersion: "0.16.1"
 prerequisites:
   - getting-started/installation
@@ -56,7 +56,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install evnx
-        run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
+        run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.17.1 bash
 
       - name: Scan .env files
         run: |
@@ -101,10 +101,10 @@ not change what the gate checks until you raise the pin. From 0.16.1 the SARIF
 
 ## Validate workflow
 
-Run `evnx validate` separately — validation checks for misconfiguration (placeholders, weak secrets, type issues) and doesn't need to block merges in the same way scanning does:
+Check the variable names in a second workflow, so a pull request that adds a variable to the code's contract and forgets the template is caught:
 
 ```yaml
-name: evnx validate
+name: evnx contract
 
 on:
   pull_request:
@@ -114,20 +114,29 @@ on:
 
 jobs:
   validate:
-    name: Validate .env configuration
+    name: Check variable names
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Install evnx
-        run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
+        run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.17.1 bash
 
-      - name: Validate environment files
-        run: evnx validate --fail-on warning --format github
-        # Exits 1 on errors and on warnings, with ::error annotations on the PR.
-        # Drop --fail-on warning to fail on errors only; add --exit-zero for advisory-only.
+      - name: Check the contract against the template
+        run: evnx spec check
 ```
+
+`spec check` compares the names in `.evnx.toml` with the names in `.env.example`. Both are committed, so
+it works in a checkout, which has no `.env`. Run `evnx spec init` once if the project has no `[vars]`
+yet: without it the step has nothing to check, and passes.
+
+<Callout type="info" title="Corrected for 0.17.1">
+This step used to run `evnx validate`. That needs a real `.env`, so in a plain checkout it can only exit
+`2`. To check values too, write `.env` from a repository secret first, as in
+[evnx validate basics](/guides/getting-started/validate-basic#github-actions), then run
+`evnx validate --fail-on warning --format github`.
+</Callout>
 
 ---
 
@@ -141,11 +150,11 @@ If you run evnx across many workflows, cache the binary to avoid re-downloading:
   id: cache-evnx
   with:
     path: ~/.local/bin/evnx
-    key: evnx-${{ runner.os }}-0.16.1
+    key: evnx-${{ runner.os }}-0.17.1
 
 - name: Install evnx (if not cached)
   if: steps.cache-evnx.outputs.cache-hit != 'true'
-  run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
+  run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.17.1 bash
 
 - name: Add to PATH
   run: echo "$HOME/.local/bin" >> $GITHUB_PATH
@@ -162,7 +171,7 @@ For reproducible builds where you need to pin an exact version:
   uses: dtolnay/rust-toolchain@stable
 
 - name: Install evnx
-  run: cargo install evnx --locked --version 0.16.1
+  run: cargo install evnx --locked --version 0.17.1
 ```
 
 <Callout type="warning" title="Compile time">
@@ -236,11 +245,11 @@ jobs:
         id: cache-evnx
         with:
           path: ~/.local/bin/evnx
-          key: evnx-${{ runner.os }}-0.16.1
+          key: evnx-${{ runner.os }}-0.17.1
 
       - name: Install evnx
         if: steps.cache-evnx.outputs.cache-hit != 'true'
-        run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
+        run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.17.1 bash
 
       - run: echo "$HOME/.local/bin" >> $GITHUB_PATH
 
@@ -257,8 +266,8 @@ jobs:
         with:
           sarif_file: evnx.sarif
 
-      - name: Validate configuration
-        run: evnx validate --fail-on warning --format github
+      - name: Check the contract against the template
+        run: evnx spec check
 ```
 
 ---

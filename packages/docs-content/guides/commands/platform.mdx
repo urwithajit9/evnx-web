@@ -3,13 +3,13 @@ section: "commands"
 order: 21
 title: "evnx platform"
 publishedAt: "2026-11-12"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Reference for evnx platform: compare a local .env with a Vercel project's environment variables, pull Vercel's readable values down, and push your changes up, without ever printing a value."
 difficulty: "intermediate"
 timeToComplete: "12 minutes"
 tags: ["platform", "vercel", "reference", "cli", "environment-variables", "secrets"]
 commands: ["convert", "migrate", "platform", "platform diff", "platform pull", "platform push", "platform status"]
-evnxVersion: "0.16.1"
+evnxVersion: "0.17.1"
 prerequisites:
   - getting-started/installation
 draft: false
@@ -135,6 +135,7 @@ Per subcommand:
 | `-n`, `--dry-run` | | yes | yes | Show the plan and change nothing |
 | `--yes`, `-y` | | yes | yes | Go ahead without asking |
 | `--only-new` | | | yes | Leave existing Secrets alone |
+| `--on-conflict stop\|skip\|overwrite` | | | yes | **v0.17.1** — what to do with a variable that [changed on Vercel](#changed-on-vercel-since-your-last-pull) since your last pull or push. Default: `stop` |
 | `--prune` | | | yes | Delete the variables only Vercel has |
 | `--prune-all` | | | yes | **v0.15.0** — allow a prune that removes more than half of an environment. Needs `--prune` |
 | `--type config\|secret` | | | yes | The type of a key that does not exist on Vercel yet |
@@ -291,7 +292,8 @@ Vercel  prj_demo  development        local  .env.development
 ```
 
 `push` prints the plan and asks first. It has the same `--yes`, `--dry-run` and exit `4`
-rules as `pull`; `--dry-run` sends no request that carries a value.
+rules as `pull`; `--dry-run` sends no request that carries a value. `--yes` does not answer for a
+variable someone else changed: see [below](#changed-on-vercel-since-your-last-pull).
 
 | Plan row | What `push` does |
 |----------|------------------|
@@ -300,6 +302,7 @@ rules as `pull`; `--dry-run` sends no request that carries a value.
 | `~ update` (Secret) | A Secret on both sides cannot be compared, so it is sent again. `--only-new` skips it |
 | `- skipped` | An empty value is never pushed |
 | `! type differs` | Reported, not changed. An existing variable keeps its type |
+| `! conflict` | **v0.17.1** — it changed on Vercel since your last pull or push, and `--on-conflict skip` or your answer leaves it. Not sent |
 | `! remote only` | Kept, unless you pass `--prune` |
 
 ### The type of a new key
@@ -372,23 +375,88 @@ API  https://vercel.example.test:8443
 
 ### Changed on Vercel since your last pull
 
-`push` compares each variable it is about to change with `.evnx/platform/vercel.json`. If
-Vercel changed it after your last `pull` or `push`, nothing is written and the exit code is
-`14`:
+Someone edits a variable in the Vercel dashboard, or pushes from another machine, and your file
+still has the old value. `push` notices, because each `pull` and `push` records when Vercel last
+changed every variable (in [`.evnx/platform/vercel.json`](#the-state-file), never the values).
+
+**v0.17.1**: on a terminal, `push` asks about each one, and the first answer is the safe one:
 
 ```text
-Error: this variable changed on Vercel since the last pull or push: LOG_LEVEL.
-  Nothing was written. See what differs with `evnx platform diff --to vercel --target production`, then `evnx platform pull --to vercel --target production` to take Vercel's state, and push again.
+LOG_LEVEL (config) was changed on Vercel on 2027-01-01 at 10:05 UTC, after your last pull or push:
+> Stop, and send nothing
+  Leave it as it is on Vercel, and go on with the rest
+  Replace it with the value in .env.production
 ```
 
-**v0.16.0**: both commands carry the push's `--target`, and its `--project`, `--team`,
-`--token-file`, `--git-branch` and `--env` when they were given, so they look at what the
-push changed. Without `--target` they read development, whatever the push used. The last
-line reads "No verdict: Vercel holds a newer value" (it said "the server holds a newer
-version"). The exit code is still `14`. (This message is from the evnx 0.16.1 source, for a
-`push --target production`; it was not run against Vercel for this page.)
+`Stop` on any of them stops the whole push. With `--prune`, the last answer for a variable your
+file does not have is `Remove it anyway`.
 
-With no state file, `push` warns and goes ahead.
+With `--yes`, with no terminal, with `--dry-run` and with `--format json` there is nobody to ask, so
+`push` stops, sends nothing and exits `14`:
+
+```text
+$ evnx platform push --to vercel --target production --yes
+Error: these variables changed on Vercel since the last pull or push: LOG_LEVEL, SESSION_SECRET.
+  Nothing was written. See what differs with `evnx platform diff --to vercel --target production`, then `evnx platform pull --to vercel --target production` to take Vercel's state, and push again.
+  Vercel never returns a Secret's value, so `pull` cannot take one: ask whoever changed it, and put that value in the file.
+  Then push with `--on-conflict overwrite` to replace Vercel's value with the file's, or `--on-conflict skip` to leave it and send the rest.
+
+No verdict: Vercel holds a newer value. This is not a clean result.
+```
+
+The commands it prints keep the `--target`, `--project`, `--team`, `--token-file`, `--git-branch`
+and `--env` you gave. `--on-conflict` decides in advance:
+
+| `--on-conflict` | What `push` does with a changed variable |
+|---|---|
+| `stop` (the default) | Asks on a terminal. Otherwise exits `14` and sends nothing |
+| `skip` | Leaves it as it is on Vercel, sends the rest, and names it in a warning. The next push reports it again |
+| `overwrite` | Replaces Vercel's value with the file's, and names it in a warning |
+
+```text
+$ evnx platform push --to vercel --target production --yes --on-conflict skip
+Vercel  shop  production        local  .env.production
+  ~ API_URL         config  update  (value differs)
+  ! LOG_LEVEL       config  conflict  (changed on Vercel, not sent)
+  ~ DATABASE_URL    secret  update  (write-only: cannot tell whether it changed; --only-new skips)
+  ! SESSION_SECRET  secret  conflict  (changed on Vercel, not sent)
+  + NEW_FLAG        config  create
+1 create · 2 update · 2 changed on Vercel (not sent) · values never shown
+warning: not sent, because Vercel changed since the last pull or push: LOG_LEVEL, SESSION_SECRET.
+  The next push asks again. `evnx platform pull --to vercel --target production` takes Vercel's value of a Config; a Secret's is never returned, so ask whoever changed it.
+  ✓ created 1 variable
+  ✓ updated 2 variables
+  ✓ recorded .evnx/platform/vercel.json (ids only, no values)
+```
+
+In `--format json` such a variable has `"action": "conflict"`, and the summary counts them in
+`conflict`.
+
+**A Secret that changed.** `pull` takes Vercel's value of a Config, but a Secret's value is never
+returned. `pull` says so, and the next `push` stops on it:
+
+```text
+warning: changed on Vercel, and not fetched (write-only): SESSION_SECRET. `evnx platform push` will stop on it.
+```
+
+Ask whoever changed it for the value, put it in your file, then push with `--on-conflict overwrite`.
+
+<Callout type="warning" title="Before 0.17.1">
+In 0.17.0 and earlier, a `pull` recorded the changed Secret as seen, so the next `push` replaced it
+with your old value. A variable *added* on Vercel was not noticed either.
+</Callout>
+
+<Callout type="warning" title="With no state file, push cannot notice">
+On a machine that has never pulled or pushed, such as a fresh CI checkout, there is nothing to
+compare with. `push` warns and goes ahead, whatever `--on-conflict` says:
+
+```text
+warning: no .evnx/platform/vercel.json yet, so a change made on Vercel since your last pull cannot be detected. `evnx platform pull --to vercel` records it.
+```
+
+[Vercel variables with a team](/guides/use-cases/vercel-env-with-a-team#4-push-from-ci) shows how to keep the
+record between CI runs.
+</Callout>
 
 ### Vercel refusing some variables
 
@@ -407,7 +475,7 @@ stays applied.
 | `10` | No token (**v0.16.1**; it was `2`), or Vercel refused the token |
 | `11` | The token may not do that |
 | `13` | Vercel could not be reached |
-| `14` | Changed on Vercel since your last pull or push |
+| `14` | Changed on Vercel since your last pull or push, and nothing was sent. Not with `--on-conflict skip` or `overwrite` |
 | `15` | Vercel failed, or the rate limit did not clear after three tries |
 
 `pull` uses `0`, `2`, `4`, `10`, `11`, `13` and `15`. A `403` whose body says the token
@@ -468,8 +536,8 @@ evnx platform push --to vercel --target preview --git-branch feature/login --yes
 
 After a `pull` or a `push` that wrote anything, evnx records `.evnx/platform/vercel.json`.
 It holds, for each variable, its Vercel id, targets, type and `updatedAt`. **It holds no
-values and no hashes.** It exists so `push` can notice that someone changed a variable on
-Vercel.
+values and no hashes.** It exists so `push` can notice that someone
+[changed a variable on Vercel](#changed-on-vercel-since-your-last-pull).
 
 The file keeps **one record per project, team and environment**. A push checks only its own
 record, so pulling production does not hide a change to development. A branch run has its
@@ -532,6 +600,7 @@ change made in Modal's dashboard, is not seen.
 
 ## See also
 
+- [Vercel variables with a team](/guides/use-cases/vercel-env-with-a-team) — two people and a CI job on one project
 - [evnx convert](/guides/commands/convert) — write the same variables as a file for Vercel's API
 - [evnx migrate](/guides/commands/migrate) — print the commands for a first load
 - [evnx scan](/guides/commands/scan) — the public-prefix rule behind `NEXT_PUBLIC_`

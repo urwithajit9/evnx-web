@@ -142,7 +142,11 @@ agent's context.
 **Husky and `core.hooksPath`.** If your hooks live in `.husky`, `infisical scan install` offers to
 point git back at `.git/hooks`, which would switch your Husky hooks off. [Its docs](https://infisical.com/docs/documentation/platform/secret-scanning/pre-commit-hook)
 say to add the command to `.husky/pre-commit` yourself instead, and that works.
-`evnx scan hook install` writes to whichever folder `core.hooksPath` names.
+`evnx scan hook install` writes `.husky/pre-commit` for you, from evnx 0.17.1.
+
+*Corrected 2 January 2027: this said evnx wrote to whichever folder `core.hooksPath` names, as if that
+worked with Husky. It did not. Husky points git at `.husky/_`, and the file evnx wrote there never ran.
+If you installed the hook with 0.17.0 or older, [install it again](/guides/commands/scan#husky).*
 
 Both scans gave the same results with the network switched off, so neither needs a connection or an
 account for this. Infisical's CLI has usage telemetry that is on by default; its `--help` names

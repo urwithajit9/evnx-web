@@ -3,7 +3,7 @@ title: "evnx auth"
 section: commands
 order: 7
 publishedAt: "2026-09-16"
-updatedAt: "2026-12-27"
+updatedAt: "2027-01-02"
 excerpt: "Create an evnx cloud account, sign in with SRP-6a, mint CI tokens, enable two-factor authentication, and manage sessions and devices — without your password ever leaving the machine."
 difficulty: intermediate
 timeToComplete: "10 minutes"
@@ -564,8 +564,21 @@ One folder, depending on the platform — files, the same model as
 | macOS | `~/Library/Application Support/evnx` |
 | Windows | `%APPDATA%\evnx` |
 
-`EVNX_CONFIG_DIR` replaces the folder entirely — also how to keep a work and a
-personal account apart on one machine.
+`EVNX_CONFIG_DIR` replaces the folder entirely.
+
+### Two accounts on one machine
+
+Give each account its own folder. An alias keeps it out of your way:
+
+```bash
+alias evnx-work='EVNX_CONFIG_DIR=~/.config/evnx-work evnx'
+
+evnx-work auth login      # the work account
+evnx auth login           # the personal one, in the default folder
+evnx-work auth status     # says which account answers
+```
+
+Both stay signed in. `evnx auth --help` says the same (**v0.17.1**).
 
 | File | Holds | Written by |
 |---|---|---|

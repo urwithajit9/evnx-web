@@ -3,7 +3,7 @@ title: "Scan rules: the core, your own, and packs"
 section: reference
 order: 17
 publishedAt: "2026-11-01"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "How evnx scan builds its rule set: 70 built-in rules, rule files of your own shared through the repository, and optional packs from the evnx-rules catalogue (gitleaks, betterleaks) pinned by sha256 and never fetched during a scan. The rule file format, importing gitleaks and Betterleaks files, and testing rules."
 difficulty: intermediate
 timeToComplete: "15 minutes"
@@ -317,6 +317,8 @@ scanning it. Other files under `.evnx/` are scanned, and a file you name is read
 change this.
 
 ### Updating and removing
+
+Without `-y`, `update` asks first. Answering no changes nothing and exits `4` (**v0.17.1**).
 
 ```text
 $ evnx scan rules update gitleaks -y

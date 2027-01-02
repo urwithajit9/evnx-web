@@ -3,7 +3,7 @@ title: "Frontend projects: Next.js and Vite with pnpm"
 section: use-cases
 order: 21
 publishedAt: "2026-12-01"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "A full setup for React developers: pnpm, a per-project evnx, .env.local, the browser-prefix check, git hooks, CI and Vercel. What Next.js already does with env files, and what evnx adds."
 difficulty: beginner
 timeToComplete: "25 minutes"
@@ -289,7 +289,11 @@ $ evnx scan hook install
 missing, the hook blocks the commit and says how to install it. Each developer runs it
 once per clone.
 
-**lefthook or husky**, which work with the per-project install:
+With Husky in the project, the same command writes `.husky/pre-commit`, which you commit, so nobody
+else has to run it. Use **v0.17.1** or later: older versions wrote a file Husky never runs, and no
+commit was checked. [Husky](/guides/commands/scan#husky) has the details.
+
+**lefthook or husky**, by hand, which work with the per-project install:
 
 ```yaml
 # lefthook.yml
@@ -310,7 +314,7 @@ pnpm exec evnx scan --staged
 
 **pre-commit or prek**, if the repository also has Python tooling: see
 [Never commit a secret again](https://www.evnx.dev/blog/git-hooks-pre-commit-prek-evnx)
-and use `rev: v0.16.1`.
+and use `rev: v0.17.1`.
 
 Inside a git repository, `scan` fails only on files git would commit. A git-ignored
 `.env.local` is summarised, not failed.
@@ -344,7 +348,7 @@ on: [pull_request]
 jobs:
   env-checks:
     runs-on: ubuntu-latest
-    container: ghcr.io/urwithajit9/evnx:0.16.1
+    container: ghcr.io/urwithajit9/evnx:0.17.1
     steps:
       - uses: actions/checkout@v5
       - run: evnx scan --format github
@@ -383,7 +387,9 @@ evnx platform pull --to vercel --target preview
 and `--env FILE` picks another file. `platform` needs `VERCEL_TOKEN` (or
 `--token-file`) and a linked project. Write-only variables can never be read back from
 Vercel, so `diff` and `pull` cover readable values only.
-Details in [platform](/guides/commands/platform).
+
+If someone changed a variable on Vercel since your last pull, `push` asks before it replaces it, and stops in
+CI (**v0.17.1**). [Vercel variables with a team](/guides/use-cases/vercel-env-with-a-team) walks through it.
 
 ### Other hosts
 

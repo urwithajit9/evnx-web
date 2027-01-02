@@ -3,7 +3,7 @@ title: "How evnx scan works"
 section: reference
 order: 18
 publishedAt: "2026-11-06"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "The scanner from the inside: how files are chosen and decoded, how the detection engine decides what is a secret, how git decides what is reported, and where each part lives in the source. Written for anyone changing scan, or trying to understand a result it gave."
 difficulty: advanced
 timeToComplete: "15 minutes"
@@ -385,7 +385,9 @@ Instead of walking the disk it asks git for the index and reads every staged blo
 
 `evnx scan hook install` adds a managed block to the repository's `pre-commit` hook that
 runs `evnx scan --staged`. The block fails the commit on exit 1, on exit 2, and when
-`evnx` is not on `PATH`: a scan that did not run must not look like a pass.
+`evnx` is not on `PATH`: a scan that did not run must not look like a pass. **v0.17.1**: the block
+is the first thing in the file, because an `exit 0` above it skipped the scan, and under Husky it goes
+in `.husky/pre-commit`, not in `.husky/_`, which Husky regenerates and never runs as your hook.
 
 ## Scanning history
 
@@ -409,7 +411,8 @@ with the same blob reader as `--staged` (`scan/git_blobs.rs`, one `git cat-file 
 
 `evnx scan hook install --pre-push` adds a `pre-push` hook that runs it on what each pushed
 ref adds beyond the remote; `EVNX_SCAN_BYPASS="<reason>"` pushes anyway and logs the reason
-to `.git/evnx/bypass.log`. See [Scanning git history](/guides/commands/scan#scanning-git-history).
+to `.git/evnx/bypass.log`. The rest of the hook still gets git's list of refs on its input
+(**v0.17.1**). See [Scanning git history](/guides/commands/scan#scanning-git-history).
 
 ## Where to change what
 

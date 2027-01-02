@@ -416,7 +416,7 @@ If your team uses pre-commit or prek, add the `evnx-scan-push` hook to
 ```yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-scan-installed   # pre-commit: the staged files
       - id: evnx-scan-push        # pre-push: the commits being pushed
@@ -432,7 +432,7 @@ pre-commit install --hook-type pre-push    # or: prek install --hook-type pre-pu
 
 ```text
 not installed: /home/you/app/.git/hooks/pre-push
-.pre-commit-config.yaml runs evnx-scan-push (rev v0.16.1), but no manager has installed the git hook: run `pre-commit install --hook-type pre-push` (or `prek install --hook-type pre-push`)
+.pre-commit-config.yaml runs evnx-scan-push (rev v0.17.1), but no manager has installed the git hook: run `pre-commit install --hook-type pre-push` (or `prek install --hook-type pre-push`)
 ```
 
 The `evnx-scan-push` hook scans from `PRE_COMMIT_FROM_REF` to `PRE_COMMIT_TO_REF`, the

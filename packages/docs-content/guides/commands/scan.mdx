@@ -3,7 +3,7 @@ title: "evnx scan"
 section: commands
 order: 5
 publishedAt: "2026-03-05"
-updatedAt: "2026-12-05"
+updatedAt: "2027-01-02"
 excerpt: "Scan a project or its git history for secrets: 70 built-in provider rules, names checked in .env, YAML, JSON and TOML, values decoded from base64 and hex, severity separate from confidence, allow markers, a baseline for existing findings, and pre-commit and pre-push hooks. JSON, SARIF and GitHub annotation output."
 difficulty: beginner
 timeToComplete: "15 minutes"
@@ -16,6 +16,22 @@ draft: false
 ---
 
 `evnx scan` finds values that look like real secrets — provider keys, tokens, private keys, passwords in connection strings — before they leave your machine. A folder scan reads every file, not only `.env`, and in a git repository it counts what git would commit. It is built for pre-commit hooks, pre-push hooks and CI, and it never touches the network. Outputs on this page were checked against evnx 0.16.1.
+
+---
+
+## Upgrading to 0.17.1
+
+<Callout type="warning" title="What changed in 0.17.1">
+No rule was added, but scan reads more of a `.env`, so it can report a secret it missed before.
+
+| What changed | What to do |
+|---|---|
+| **The hook works under Husky, and runs first in the file.** Older versions wrote a file Husky never runs | Run `evnx scan hook install` once in each clone. See [Husky](#husky) |
+| **Comments after a value, and lines evnx cannot parse, are scanned** in `.env` files | A key left in `REGION=eu-west-1 # old key AKIA…` is now found. Rotate it |
+| **`--history` reads a file that also sits at an excluded path.** It skipped both copies | A full run may find more: `evnx scan --history --full` |
+| **Under pre-commit and prek, `exclude` applies to the files they pass** | Nothing. When every one is excluded, the hook says so and passes |
+| **`scan rules update`, answered no, exits `4`** | Only matters to a script that reads the code |
+</Callout>
 
 ---
 
@@ -919,7 +935,7 @@ evnx scan: commit blocked, secrets are staged (see above).
 
 | Command | Does |
 |---|---|
-| `scan hook install` | Adds a managed block to the repository's `pre-commit` hook (`core.hooksPath` is honoured). Your own lines are kept; a reinstall replaces the block |
+| `scan hook install` | Adds a managed block at the top of the repository's `pre-commit` hook (`core.hooksPath` is honoured, and [Husky](#husky) has its own file). Your own lines are kept and run after it; a reinstall replaces the block |
 | `scan hook status` | Says whether it is installed here and whether it is turned off. **v0.16.0**: it also reads `.pre-commit-config.yaml` |
 | `scan hook uninstall` | Removes the block and nothing else |
 
@@ -932,6 +948,35 @@ Each takes `--pre-push` for the [pre-push hook](#the-pre-push-hook) (**v0.16.0**
   [One hook manager](#one-hook-manager-pre-commit-and-prek).
 - `git config hooks.evnx-scan false` turns it off; `git commit --no-verify` skips it once.
   The baseline and allow markers apply here too.
+- **v0.17.1**: the block goes first in the file, so an `exit 0` in your own lines no longer skips the
+  scan. `install` makes the hook executable when it was not (git ignores one that is not), and
+  refuses a hook that is not a shell script, with exit 2, instead of breaking it.
+
+### Husky
+
+Husky points git at `.husky/_` and runs your hooks from `.husky/`. **v0.17.1**: `install` writes to
+`.husky/pre-commit`, the file you edit and commit, so the whole team gets the check:
+
+```text
+$ evnx scan hook install
+✓ /home/you/shop/.husky/pre-commit runs `evnx scan --staged` before every commit
+```
+
+<Callout type="warning" title="Using Husky with 0.17.0 or older? Install the hook again">
+Those versions wrote to `.husky/_/pre-commit`, which never ran: `install` printed `✓` and **no commit
+was checked**. Run `evnx scan hook install` once with 0.17.1. It removes the old block and writes the
+right file:
+
+```text
+✓ removed the evnx block from /home/you/shop/.husky/_/pre-commit
+✓ /home/you/shop/.husky/pre-commit runs `evnx scan --staged` before every commit
+```
+
+Then commit `.husky/pre-commit`, and check what was committed meanwhile with `evnx scan --history`.
+</Callout>
+
+evnx must be on `PATH` for everyone who commits. If it is a dev dependency, write
+`pnpm exec evnx scan --staged` in `.husky/pre-commit` yourself instead.
 
 ---
 
@@ -1102,6 +1147,10 @@ $ cat .git/evnx/bypass.log
 `evnx scan hook uninstall --pre-push` removes it and `evnx scan hook status --pre-push`
 reports it.
 
+A `pre-push` hook that is already there keeps working after the evnx block. **v0.17.1**: it still gets
+the list of commits git sends on its input, which Git LFS needs. Before, evnx used that list up and
+the rest of the hook read nothing.
+
 ### One hook manager: pre-commit and prek
 
 When pre-commit or prek manages a git hook, evnx does not install its own block beside it:
@@ -1114,7 +1163,7 @@ only read:
 $ evnx scan hook status
 not installed: .git/hooks/pre-commit
 .pre-commit-config.yaml runs evnx-scan (rev v0.11.0), but no manager has installed the git hook: run `pre-commit install` (or `prek install`)
-rev v0.11.0 is older than this evnx (0.16.1): set rev: v0.16.1 in .pre-commit-config.yaml
+rev v0.11.0 is older than this evnx (0.17.1): set rev: v0.17.1 in .pre-commit-config.yaml
 ```
 
 Once `pre-commit install` (or `prek install`) has written the git hook:
@@ -1122,13 +1171,13 @@ Once `pre-commit install` (or `prek install`) has written the git hook:
 ```text
 $ evnx scan hook status
 installed through pre-commit: .pre-commit-config.yaml runs evnx-scan (rev v0.11.0), from .git/hooks/pre-commit
-rev v0.11.0 is older than this evnx (0.16.1): set rev: v0.16.1 in .pre-commit-config.yaml
+rev v0.11.0 is older than this evnx (0.17.1): set rev: v0.17.1 in .pre-commit-config.yaml
 
 $ evnx scan hook install
 Error: pre-commit manages .git/hooks/pre-commit; two managers on one hook fight. Add evnx to .pre-commit-config.yaml instead (prek reads the same file):
 
 - repo: https://github.com/urwithajit9/evnx
-  rev: v0.16.1
+  rev: v0.17.1
   hooks:
     - id: evnx-scan-installed
 
@@ -1302,7 +1351,8 @@ evnx scan --exclude 'fixtures/**' --exclude '*.test.js'
 A value with `*`, `?` or `[` is a glob, tried against the path from the folder and against
 the file name. Any other value matches a **whole path component** (**v0.10.14+**):
 `fixtures` skips `./fixtures/.env` and `./test/fixtures/.env`, but `env` no longer skips
-`.env`. A file you name on the command line is read whatever `--exclude` says.
+`.env`. A file you name on the command line is read whatever `--exclude` says, except under pre-commit
+or prek, which name every file themselves (**v0.17.1**).
 
 `.git/`, `node_modules/`, `target/`, `dist/`, `build/`, `.env.example`, `.env.sample`,
 `.env.template`, editor swap files and `evnx backup` output are skipped already. An `evnx
@@ -1497,7 +1547,7 @@ setup through the repository:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-scan-installed   # the evnx on PATH; no first-run build (v0.13.0+)
       - id: evnx-scan-push        # scans the commits being pushed (v0.16.0)
@@ -1507,7 +1557,8 @@ repos:
 (`language: system`) uses the binary on `PATH`. Both run on the files being committed.
 **v0.16.0**: `evnx-scan-push` runs `evnx scan --history` from `PRE_COMMIT_FROM_REF` to
 `PRE_COMMIT_TO_REF`, the commits being pushed. Until 0.15 it scanned the files on disk with
-SARIF output. Install it with `pre-commit install --hook-type pre-push`. To
+SARIF output. Install it with `pre-commit install --hook-type pre-push`. **v0.17.1**: `[scan] exclude`
+also applies to the files pre-commit passes. To
 block only on serious findings add `args: [--severity high]`. `scan` already exits `1` when
 it reports something, so no extra flag makes the hook fail.
 

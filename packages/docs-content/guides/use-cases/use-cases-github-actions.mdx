@@ -3,7 +3,7 @@ section: "use-cases"
 order: 1
 title: "Migrate to GitHub Actions Secrets"
 publishedAt: "2026-03-05"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Upload secrets from your .env file directly into GitHub Actions repository secrets using evnx migrate."
 difficulty: "beginner"
 timeToComplete: "10 minutes"
@@ -231,6 +231,8 @@ evnx migrate --to github --repo owner/repo --skip-existing
 ```bash
 evnx migrate --to github --repo owner/repo --overwrite
 ```
+
+Give one of the two, never both: **v0.17.1** refuses that with exit `2`.
 
 **`--yes` does not answer "overwrite?"** It only skips "Proceed with migration?". If a secret exists and you passed neither `--skip-existing` nor `--overwrite`, evnx stops before uploading anything:
 

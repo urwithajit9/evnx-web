@@ -1,0 +1,117 @@
+---
+title: "Upgrading to 0.17.1"
+section: reference
+order: 1
+publishedAt: "2027-01-02"
+updatedAt: "2027-01-02"
+excerpt: "What to do after updating to evnx 0.17.1: install the commit hook again if you use Husky, look at a .env that now reports an error, and check CI jobs that push to Vercel. Each change with its fix."
+difficulty: intermediate
+timeToComplete: "5 minutes"
+tags: ["upgrade", "husky", "vercel", "scan", "ci", "evnx"]
+commands: ["parse", "platform push", "scan", "scan hook install", "update"]
+evnxVersion: "0.17.1"
+prerequisites:
+  - getting-started/installation
+draft: false
+---
+
+evnx 0.17.1 fixes what a code review found. It adds one flag and removes none. Several cases that used to
+go wrong without a word now stop with a message.
+
+---
+
+## Do these three things
+
+### 1. Install the commit hook again
+
+```bash
+evnx scan hook install
+evnx scan hook install --pre-push    # only if you use it
+```
+
+**With [Husky](/guides/commands/scan#husky) this matters most.** Older versions wrote the hook to
+`.husky/_`, where it never ran. `install` said `✓` and no commit was checked. Now it goes in
+`.husky/pre-commit`. Commit that file, then look at what got through:
+
+```bash
+evnx scan --history --full
+```
+
+Without Husky, a new install also puts the check first in the file, so an `exit 0` in your own hook does
+not skip it, and a Git LFS `pre-push` hook gets its input.
+
+### 2. Check that every env file still reads
+
+```bash
+evnx parse
+evnx parse --env-name production     # each one you have
+```
+
+If a line is reported, evnx was reading that file wrong before. The two usual causes:
+
+| Message | Fix |
+|---|---|
+| `the value opened here reaches a closing " on line 3, with other text after it` | Close the quote on the first line. For JSON, put `'…'` around the whole value |
+| `a key or certificate over several lines (to line 4) needs quotes around it` | Put `"…"` around the whole key |
+
+Before, variables below such a line could vanish from every command, and `set` could delete them. See
+[Multiline values](/guides/reference/env-file-syntax#multiline-values).
+
+### 3. Look at CI jobs that push to Vercel
+
+`evnx platform push` now notices a variable *added* on Vercel, and a Secret changed there, so a job that
+passed can stop with exit `14`. That is a real difference someone should look at. `--on-conflict skip`
+leaves those variables and sends the rest. A job with a fresh checkout cannot notice anything, and needs
+to keep a small record: [Vercel variables with a team](/guides/use-cases/vercel-env-with-a-team#4-push-from-ci).
+
+---
+
+## What can change a result
+
+| Change | What to do |
+|---|---|
+| **A bare `"` inside a multiline `"…"` value is an error** | Use single quotes around the value, or write `\"` |
+| **`scan` reads comments after a value, and lines it cannot parse**, in `.env` files | A new finding is a real one: rotate the key |
+| **`remove` and `rename` stop (exit `2`)** on a file with a line they cannot read | Fix the line; `evnx parse` names it |
+| **`remove --all` and `rename --all` cover `.env.<name>` files that are links** | Nothing |
+| **`rename` refuses a name that starts with a digit** (exit `2`) | A shell could not use it |
+| **`scan hook install` refuses a hook that is not a shell script** (exit `2`) | Have that hook run `evnx scan --staged` and stop when it fails |
+| **`migrate --skip-existing` with `--overwrite`** is an error (exit `2`) | Keep one of them |
+| **A GitHub token that is rejected exits `10`** | Only matters to a script that reads the code |
+| **`auth delete-account`, and `scan rules update` answered no, exit `4`** | The same |
+| **`doctor` exits `2` when git cannot answer** | It used to pass. Fix what git reports |
+| **`cloud push` and `pull` refuse a `[cloud] file` outside the project** | Name a file inside it, or pass `--env` |
+
+## If you ran `sync` with 0.17.0
+
+0.17.0 copied any whole number into the template unless its name held `PASSWORD`, `PASS`, `SECRET` or
+`PIN`. So `OTP=123456`, `CARD_CVV=123` and `API_TOKEN=12345678` were copied. 0.17.1 does not copy them, but
+`sync` never changes a value that is already in the template:
+
+1. Open `.env.example` and look for numbers that are not settings.
+2. Replace each one with a placeholder.
+3. If you already pushed the file, change the real value where it is issued.
+
+A value that uses `${NAME}` was also written out in full. Check those the same way.
+
+## What to adopt
+
+| New | In one line |
+|---|---|
+| [`platform push --on-conflict`](/guides/commands/platform#changed-on-vercel-since-your-last-pull) | Decide in advance what happens to a variable a teammate changed |
+| [Two accounts on one machine](/guides/commands/auth#two-accounts-on-one-machine) | Keep work and personal accounts signed in side by side |
+| [`convert -o -`](/guides/commands/convert#flags) | Write to standard output |
+
+## Updating
+
+`evnx update` prints the command for your install. In CI, pin `EVNX_VERSION=0.17.1`; in
+`.pre-commit-config.yaml`, use `rev: v0.17.1`. Then check that the shell finds the new one:
+
+```bash
+evnx --version
+```
+
+## See also
+
+- [Upgrading to 0.17.0](/guides/reference/upgrading-to-0-17-0)
+- [Managing your evnx install](/guides/reference/managing-your-evnx-install): pin a version, roll back

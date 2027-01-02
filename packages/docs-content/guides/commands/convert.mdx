@@ -3,7 +3,7 @@ section: "commands"
 order: 4
 title: "evnx convert"
 publishedAt: "2026-03-05"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Reference for evnx convert: turn a .env into the format one of 15 targets expects — flags, the names a target needs, filters, collisions, output files and exit codes."
 difficulty: "beginner"
 timeToComplete: "8 minutes"
@@ -54,7 +54,7 @@ Without `--to`, evnx opens a format menu when there is a terminal, and exits `2`
 | `--to <FORMAT>` | menu | The output format; see [Formats](#formats). **v0.15.0** — `dotenv` is a target too |
 | `-n`, `--dry-run` | off | **v0.15.0** — with `--output`, check everything and say what would be written; write nothing |
 | `-y`, `--yes` | off | **v0.15.0** — do not ask: add `FILE` to `.gitignore` as `--gitignore` does. With no `--to` it is an error, because the format menu is a question too |
-| `-o, --output <FILE>` | stdout | Write to `FILE`, readable by you only (`0600`) |
+| `-o, --output <FILE>` | stdout | Write to `FILE`, readable by you only (`0600`). **v0.17.1** — `-` means standard output, as in other tools; it used to make a file named `-` |
 | `--force` | off | Replace `FILE` when it exists. The input is never replaced |
 | `--gitignore` | — | Add `FILE` to `.gitignore` without asking |
 | `--no-gitignore` | — | Skip the `.gitignore` check for `FILE` |
@@ -372,6 +372,10 @@ No verdict: evnx did not run. This is not a clean result.
 | `lowercase` | `DATABASE_URL` | `database_url` |
 | `camelCase` | `DATABASE_URL` | `databaseUrl` |
 | `snake_case` | `DatabaseURL` | `database_url` |
+
+**v0.17.1**: whether a variable is a secret is decided by its name before the change. In 0.17.0,
+`--to vercel --transform camelCase` turned `STRIPE_KEY` into `stripeKey` and then wrote it as `plain`, not
+`sensitive`. If you used that, check the variable's type on Vercel.
 
 An unknown mode is an error:
 

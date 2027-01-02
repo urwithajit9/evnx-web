@@ -153,7 +153,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Install evnx
-        run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.16.1 bash
+        run: curl -fsSL https://evnx.dev/install.sh | EVNX_VERSION=0.17.1 bash
       - name: Scan to SARIF
         run: evnx scan --no-config --format sarif > evnx.sarif || true
       - uses: github/codeql-action/upload-sarif@v4

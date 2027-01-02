@@ -3,7 +3,7 @@ section: "integrations"
 order: 3
 title: "CI/CD Integration for Sync Validation"
 publishedAt: "2026-03-06"
-updatedAt: "2026-12-06"
+updatedAt: "2027-01-02"
 excerpt: "Check .env.example in GitHub Actions, GitLab CI and pre-commit hooks with evnx sync --check: the one-way form for automation, the spec comparison when CI has no .env, and the JSON report."
 difficulty: "intermediate"
 timeToComplete: "20 minutes"
@@ -117,7 +117,7 @@ jobs:
 
       - name: Check .env.example is up to date
         run: |
-          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
+          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.17.1 \
             sync --check --direction forward \
             --naming-policy error \
             --template-config .evnx/placeholders.json
@@ -133,7 +133,7 @@ To report the two failure modes differently:
       - name: Check .env.example is up to date
         run: |
           set +e
-          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
+          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.17.1 \
             sync --check --direction forward
           case $? in
             0) ;;
@@ -151,7 +151,7 @@ it the `case` never runs.
       - name: Check .env.example is up to date
         run: |
           set +e
-          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.16.1 \
+          docker run --rm -v "$PWD:/work" ghcr.io/urwithajit9/evnx:0.17.1 \
             sync --check --direction forward --format json > drift.json
           status=$?
           if [ "$status" -eq 1 ]; then
@@ -187,7 +187,7 @@ input: `{"run": …, "reason": ".env not found and no required [vars] to check .
 env-sync:
   stage: test
   image:
-    name: ghcr.io/urwithajit9/evnx:0.16.1
+    name: ghcr.io/urwithajit9/evnx:0.17.1
     entrypoint: [""]
   script:
     - evnx sync --check --direction forward --naming-policy error --template-config .evnx/placeholders.json
@@ -206,7 +206,7 @@ To print the drifted names in the job log as well:
 env-sync-report:
   stage: test
   image:
-    name: ghcr.io/urwithajit9/evnx:0.16.1
+    name: ghcr.io/urwithajit9/evnx:0.17.1
     entrypoint: [""]
   script:
     - evnx sync --check --direction forward --format json
@@ -226,7 +226,7 @@ evnx ships a hook for the [pre-commit](https://pre-commit.com) framework:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-sync
 ```
@@ -270,7 +270,8 @@ evnx scan --staged || exit 1
 evnx sync --check --direction forward --skip-without-env || exit 1
 ```
 
-When the scan is all you want, `evnx scan hook install` writes that hook for you.
+When the scan is all you want, `evnx scan hook install` writes that hook for you, also in a project
+that uses [Husky](/guides/commands/scan#husky).
 
 Errors stay visible: a hook that hides stderr also hides *why* it stopped the commit.
 
@@ -349,7 +350,7 @@ holds one file named after its target:
 ```yaml
 - name: Install evnx
   run: |
-    curl -fsSL -o evnx.tar.gz https://github.com/urwithajit9/evnx/releases/download/v0.16.1/evnx-x86_64-unknown-linux-musl.tar.gz
+    curl -fsSL -o evnx.tar.gz https://github.com/urwithajit9/evnx/releases/download/v0.17.1/evnx-x86_64-unknown-linux-musl.tar.gz
     tar -xzf evnx.tar.gz
     sudo install -m 0755 evnx-x86_64-unknown-linux-musl /usr/local/bin/evnx
     evnx --version

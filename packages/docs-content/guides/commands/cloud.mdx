@@ -3,7 +3,7 @@ title: "evnx cloud"
 section: commands
 order: 9
 publishedAt: "2026-09-16"
-updatedAt: "2026-12-27"
+updatedAt: "2027-01-02"
 excerpt: "Push and pull encrypted .env files across machines and CI. Encryption happens locally, version numbers are authenticated, and the server only ever holds ciphertext."
 difficulty: intermediate
 timeToComplete: "12 minutes"
@@ -99,6 +99,9 @@ The file is the project's one `.evnx.toml`: the config in force, found at or abo
 **v0.17.0** — `unlink`, and `link` to another vault, also drop the `file` that `link --env`
 recorded, because it belongs to the vault it was bound with. In 0.16.1 it stayed, and the next
 `push` could send the old vault's file.
+
+**v0.17.1** — `push` and `pull` refuse a `[cloud] file` that points outside the project. `.evnx.toml` comes
+with the repository, so without this a project you cloned could name a file anywhere on your disk.
 
 ---
 

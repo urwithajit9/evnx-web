@@ -440,7 +440,7 @@ Add this to your `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-scan       # blocks commit if secrets found
       - id: evnx-doctor     # blocks commit if an env file could be committed
@@ -452,7 +452,7 @@ default_install_hook_types: [pre-commit, pre-push]
 
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-scan        # blocks: secrets (AWS, Stripe, OpenAI, etc.)
       - id: evnx-validate    # blocks: placeholders, weak secrets, misconfigs
@@ -469,7 +469,7 @@ default_install_hook_types: [pre-commit, pre-push]
 
 repos:
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-scan
       - id: evnx-validate
@@ -1030,7 +1030,7 @@ repos:
 
   # .env protection (evnx)
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-scan
       - id: evnx-validate
@@ -1072,7 +1072,7 @@ repos:
 
   # .env protection (evnx)
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-scan
       - id: evnx-validate
@@ -1115,7 +1115,7 @@ repos:
 
   # .env protection (evnx)
   - repo: https://github.com/urwithajit9/evnx
-    rev: v0.16.1
+    rev: v0.17.1
     hooks:
       - id: evnx-scan
       - id: evnx-validate

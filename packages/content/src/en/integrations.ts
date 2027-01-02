@@ -57,7 +57,7 @@ export const integrations: SectionHeading & {
     targets: [
       {
         name: "Vercel",
-        body: "Compare, pull and push a project's environment variables. Values are never printed, in any format.",
+        body: "Compare, pull and push a project's environment variables. A push asks before it replaces what a teammate changed, and values are never printed.",
         docsSlug: "commands/platform",
         command: { label: "evnx platform", guide: "platform" },
         commands: [

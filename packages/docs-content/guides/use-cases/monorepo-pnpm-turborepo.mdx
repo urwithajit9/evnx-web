@@ -515,7 +515,7 @@ on: [pull_request]
 jobs:
   env-checks:
     runs-on: ubuntu-latest
-    container: ghcr.io/urwithajit9/evnx:0.16.1
+    container: ghcr.io/urwithajit9/evnx:0.17.1
     steps:
       - uses: actions/checkout@v5
       - run: evnx scan --format github
